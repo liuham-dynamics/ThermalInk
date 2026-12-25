@@ -11,12 +11,22 @@ Community-maintained ESC/POS library for .NET 10/11 (fork of ESC-POS.NET). It ge
 
 Installing both packages is the complete feature set. No other first-party package is required; `EscPos.NET` alone covers everything except WebP/broad-format decoding.
 
-### Installing (local packages — not yet on nuget.org)
-
-`EscPos.NET 4.0.0` and `EscPos.NET.Imaging 4.0.0` are currently built and published manually by the maintainer; they are **not yet on nuget.org**. Until they are published, add the local package folder as a NuGet source:
+### Install from NuGet
 
 ```powershell
-# 1. From the repository root, build the two local packages (if artifacts/nuget is not already present)
+dotnet add package EscPos.NET --version 4.0.0
+dotnet add package EscPos.NET.Imaging --version 4.0.0   # optional: WebP/broad formats
+```
+
+- Third-party dependencies (`StbImageSharp`, `SkiaSharp`, `System.IO.Ports`, `Microsoft.Extensions.Logging.Abstractions`) restore from nuget.org or your configured feeds.
+- Your application must target **`net10.0` or later** (or `net10.0-windows10.0.19041.0` / `net11.0-windows10.0.19041.0` for BLE). Building this repository requires the **.NET SDK 11.0.101** pinned in `global.json`.
+
+### Installing from a local build / fork
+
+If the packages are not available from your configured NuGet feed (local build or private fork), pack them and register the output folder as a source:
+
+```powershell
+# 1. From the repository root, build the two local packages in artifacts/nuget
 dotnet restore EscPos.NET.sln --locked-mode
 dotnet pack src/EscPos.NET/EscPos.NET.csproj -c Release -o artifacts/nuget
 dotnet pack src/EscPos.NET.Imaging/EscPos.NET.Imaging.csproj -c Release -o artifacts/nuget
@@ -24,14 +34,10 @@ dotnet pack src/EscPos.NET.Imaging/EscPos.NET.Imaging.csproj -c Release -o artif
 # 2. In your application project (or solution), register the local source once
 dotnet nuget add source "<path-to-repository>\artifacts\nuget" --name EscPosLocal
 
-# 3. Add the package(s). 4.0.0 is the current version.
+# 3. Add the package(s)
 dotnet add package EscPos.NET --version 4.0.0
-dotnet add package EscPos.NET.Imaging --version 4.0.0   # optional: WebP/broad formats
+dotnet add package EscPos.NET.Imaging --version 4.0.0
 ```
-
-- Third-party dependencies (`StbImageSharp`, `SkiaSharp`, `System.IO.Ports`, `Microsoft.Extensions.Logging.Abstractions`) come from nuget.org (or your normal feeds); the local source only supplies the two `EscPos.NET*` packages.
-- After publishing to nuget.org or a private feed, the local source is unnecessary: `dotnet add package EscPos.NET` (and optionally `EscPos.NET.Imaging`).
-- Your application must target **`net10.0` or later** (or `net10.0-windows10.0.19041.0` / `net11.0-windows10.0.19041.0` for BLE). Building this repository requires the **.NET SDK 11.0.101** pinned in `global.json`.
 
 ## Target frameworks
 
@@ -238,7 +244,9 @@ e.PrintLine("Preis: 10€");
 
 To change the code page back: `e.CodePage(CodePage.PC437_USA_STANDARD_EUROPE_DEFAULT)`. The available tables are listed in the `CodePage` enum; if your printer uses a code page not present in the enum, keep the printer's default table and pass pre-encoded bytes to `printer.Write(byte[])` (for example `Encoding.GetEncoding("GBK").GetBytes(text)` after registering the provider). Only characters supported by the selected encoding are printable.
 
-## Breaking changes from ESCPOS_NET 3.0.0
+## Differences from the old ESCPOS_NET 3.x package
+
+See **[MIGRATION.md](MIGRATION.md)** for the full old-vs-new comparison table and migration snippets. The key breaking changes:
 
 - Package, assembly and namespaces renamed: `ESCPOS_NET` → **`EscPos.NET`** (e.g. `using EscPos.NET.Emitters;`). The second package is `EscPos.NET.Imaging`.
 - `netstandard2.0` dropped; library targets `net10.0`, `net11.0`, plus Windows-specific `net10.0-windows10.0.19041.0` / `net11.0-windows10.0.19041.0` assets for BLE.
@@ -254,7 +262,7 @@ To change the code page back: `e.CodePage(CodePage.PC437_USA_STANDARD_EUROPE_DEF
 
 | Symptom | Likely cause / fix |
 |---|---|
-| `NU1101`/`NU1102` "Unable to find package EscPos.NET" | The packages are not on nuget.org yet. Build them (`dotnet pack ...`) and add `artifacts/nuget` as a NuGet source (see Installing). |
+| `NU1101`/`NU1102` "Unable to find package EscPos.NET" | The package is not on your configured NuGet feed yet. Use the published package from your feed, or build it from source and add `artifacts/nuget` as a local source (see Installing from a local build). |
 | `IOException: Unable to open serial printer port 'COMx'...` | Wrong COM port, port already open in another app, or printer off/out of range. Enumerate `SerialPort.GetPortNames()`, verify the port in Windows Bluetooth settings, close other apps (including the old ESCPOS.NET sample), and wake/power the printer. |
 | `TimeoutException: Opening serial printer port 'COMx' did not complete...` | Bluetooth SPP connection could not be established within `OpenTimeoutMs` (default 15 s). The device is off/out of range, or the COM port is stale after re-pairing. |
 | `TimeoutException: No valid printer status was received within ...` | The printer did not answer `DLE EOT 1` (or is not connected/online). Many printers do not support ASB; use `RequestOnlineStatusAsync` rather than waiting on `StatusChanged`. |
@@ -279,8 +287,11 @@ Requires .NET SDK 11.0.101 (pinned in `global.json`). NuGet audit warnings `NU19
 ## Project layout
 
 ```
-src/EscPos.NET/                  core library + built-in imaging
-src/EscPos.NET.Imaging/          SkiaSharp adapter package
+README.md                       integration guide (this file)
+MIGRATION.md                    old ESCPOS_NET 3.x vs EscPos.NET 4.0 differences + migration table
+THIRD-PARTY-NOTICES.md          dependency licences
+src/EscPos.NET/                  core library + built-in imaging + Windows BLE
+src/EscPos.NET.Imaging/          SkiaSharp adapter package (WebP/broad formats)
 samples/EscPos.NET.ConsoleTest/  interactive sample
 samples/EscPos.NET.TCPPrintServerTest/  tiny loopback echo server sample
 tests/EscPos.NET.UnitTest/       unit, network loopback, serial/status, Samba tests
