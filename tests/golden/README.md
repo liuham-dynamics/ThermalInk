@@ -9,7 +9,7 @@ ImageSharp previews remain in `previews/baseline/`, and the StbImageSharp previe
 
 ## Captured cases
 
-- Every image in `samples/EscPos.NET.ConsoleTest/images` except `pd-logo.svg`
+- Every image in `samples/ThermalInk.ConsoleTest/images` except `pd-logo.svg`
   (PNG, JPEG, BMP, GIF) with `isHiDPI` in `{true, false}` and
   `isLegacy` in `{true, false}`.
 - Resize cases exercised by ConsoleTest: 600→300, `abe-lincoln`→300,
@@ -21,7 +21,7 @@ ImageSharp previews remain in `previews/baseline/`, and the StbImageSharp previe
 ## Running
 
 ```powershell
-dotnet test tests/EscPos.NET.GoldenTests/EscPos.NET.GoldenTests.csproj -c Release
+dotnet test tests/ThermalInk.GoldenTests/ThermalInk.GoldenTests.csproj -c Release
 ```
 
 Regenerate after an approved intentional output change (for example a resizer or
@@ -29,7 +29,7 @@ dither adjustment; include previews and a short approval note in the change/PR):
 
 ```powershell
 $env:UPDATE_GOLDEN = "1"
-dotnet test tests/EscPos.NET.GoldenTests/EscPos.NET.GoldenTests.csproj -c Release
+dotnet test tests/ThermalInk.GoldenTests/ThermalInk.GoldenTests.csproj -c Release
 Remove-Item Env:UPDATE_GOLDEN
 ```
 

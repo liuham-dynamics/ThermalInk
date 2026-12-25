@@ -1,15 +1,15 @@
-# EscPos.NET 4.0.0 vs ESCPOS.NET 3.x — What Changed and How to Migrate
+# ThermalInk 4.0.0 vs ESCPOS.NET 3.x — What Changed and How to Migrate
 
-EscPos.NET is a community-maintained fork of [ESC-POS.NET](https://github.com/lukevp/ESC-POS-.NET) (`ESCPOS_NET` 3.0.0). This document is the old-vs-new reference for developers integrating the library.
+ThermalInk is a community-maintained fork of [ESC-POS.NET](https://github.com/lukevp/ESC-POS-.NET) (`ESCPOS_NET` 3.0.0). This document is the old-vs-new reference for developers integrating the library.
 
 ## At a glance
 
-| Area | Old package (`ESCPOS_NET` 3.0.0 / upstream) | New package (`EscPos.NET` 4.0.0) |
+| Area | Old package (`ESCPOS_NET` 3.0.0 / upstream) | New package (`ThermalInk` 4.0.0) |
 |---|---|---|
-| Package IDs | `ESCPOS_NET` (single package) | **`EscPos.NET`** (core) + optional **`EscPos.NET.Imaging`** (max two packages for full features) |
-| Assembly / namespaces | `ESCPOS_NET`, `ESCPOS_NET.Emitters`, … | **`EscPos.NET`**, `EscPos.NET.Emitters`, `EscPos.NET.Imaging`, `EscPos.NET.BluetoothLE`, … |
+| Package IDs | `ESCPOS_NET` (single package) | **`ThermalInk`** (core) + optional **`ThermalInk.Imaging`** (max two packages for full features) |
+| Assembly / namespaces | `ESCPOS_NET`, `ESCPOS_NET.Emitters`, … | **`ThermalInk`**, `ThermalInk.Emitters`, `ThermalInk.Imaging`, `ThermalInk.BluetoothLE`, … |
 | Target frameworks | `netstandard2.0` library; samples/tests `net6.0` (out of support) | Libraries: `net10.0`, `net11.0` (+ `net10.0-windows10.0.19041.0`, `net11.0-windows10.0.19041.0` for BLE). Samples/tests: `net10.0`. `netstandard2.0` **dropped**. |
-| Image library | `SixLabors.ImageSharp 2.1.3` (Apache-2.0; 12 advisories at review, no free patched 2.x; 3.x/4.x split licence + v4 licence key) | Built-in **`StbImageSharp 2.30.16`** (Unlicense OR MIT) + optional **`EscPos.NET.Imaging`** using `SkiaSharp 4.159.0` (MIT) for WebP/broad formats, auto-selected when referenced |
+| Image library | `SixLabors.ImageSharp 2.1.3` (Apache-2.0; 12 advisories at review, no free patched 2.x; 3.x/4.x split licence + v4 licence key) | Built-in **`StbImageSharp 2.30.16`** (Unlicense OR MIT) + optional **`ThermalInk.Imaging`** using `SkiaSharp 4.159.0` (MIT) for WebP/broad formats, auto-selected when referenced |
 | Serial transport | `SerialPrinter(portName, baudRate)` using `System.IO.Ports 6.0.0`; infinite default timeouts; no options; hard-coded `COM5` in docs/sample; constructor leaked tasks if open failed | `SerialPrinterOptions` (port, baud, data bits, parity, stop bits, handshake, DTR/RTS, timeouts, opt-in reconnect); finite timeouts; clear errors naming port; loops start only after open; port-discovery guidance (no default COM) |
 | Network transport | `SuperSimpleTcp 2.4.0` wrapper; mutation of settings; timeout helper could leave operations/timers running; online check ignored zero-byte reads | BCL `TcpClient`/`NetworkStream` only; real cancellation/timeouts; settings not mutated; read length checked; loopback-tested reconnect |
 | Bluetooth | Classic SPP via serial COM only; README claimed Bluetooth support but no BLE | Classic SPP unchanged via serial + **Windows BLE GATT transport** inside core (`BluetoothLE` namespace, WinRT) with device discovery, auto-probing known printer profiles, chunked writes, notifications (hardware validation of BLE pending on target unit) |
@@ -20,7 +20,7 @@ EscPos.NET is a community-maintained fork of [ESC-POS.NET](https://github.com/lu
 | Other dependencies | `Microsoft.Extensions.Logging 6.0.0`, `Microsoft.Extensions.Logging.Abstractions 6.0.1`, `System.Text.Json 6.0.4`, `SuperSimpleTcp 2.4.0`, `System.IO.Ports 6.0.0`, ImageSharp; samples: `Newtonsoft.Json 13.0.1`, `Logging.Console 6.0.0` | Core: `Microsoft.Extensions.Logging.Abstractions 10.0.16`, `StbImageSharp 2.30.16`, `System.IO.Ports 10.0.16` only. Imaging package: `SkiaSharp 4.159.0`. Samples: `Logging.Console 10.0.16`, in-box `System.Text.Json`. No ImageSharp, SuperSimpleTcp, Newtonsoft.Json, package `System.Text.Json`, full `Microsoft.Extensions.Logging` |
 | Tests / tooling | xUnit 2.4.1 + VSTest, `Microsoft.NET.Test.Sdk 17.2.0`, `coverlet.collector 3.1.2`; no lock files/CI | **xUnit v3 4.0.4 + Microsoft Testing Platform**; central package management, lock files, NuGet audit gate (`NU1902/3/4` errors), golden image baseline + diff report, CI workflow prepared (Windows + Linux) |
 | Documentation | Upstream README referred to `StartMonitoring()` (does not exist), default `COM5`, generic .NET Framework/.NET Core support | Rewritten README with install/targets/quick starts/BLE/status/encoding/troubleshooting; this migration guide; golden-baseline README; command-list coverage note |
-| Distribution | Published on NuGet as `ESCPOS_NET` (unmaintained upstream since 2024) | Local/private packages (`EscPos.NET`, `EscPos.NET.Imaging`) version 4.0.0; published manually by the maintainer (package IDs verified free on NuGet at build time) |
+| Distribution | Published on NuGet as `ESCPOS_NET` (unmaintained upstream since 2024) | Local/private packages (`ThermalInk`, `ThermalInk.Imaging`) version 4.0.0; published manually by the maintainer (package IDs verified free on NuGet at build time) |
 
 ## What stayed the same
 
@@ -29,7 +29,7 @@ EscPos.NET is a community-maintained fork of [ESC-POS.NET](https://github.com/lu
 - Receipt text, styles, alignment, code pages, barcodes, 2D codes, cash drawer, line spacing APIs.
 - Serial SPP transport core: `new SerialPrinter("COM7", 115200)` still compiles and works; `SerialPrinterOptions` is the new configurable path.
 - `RequestOnlineStatus` command bytes; `StatusChanged`, `Connected`, `Disconnected` event names.
-- MIT licence for this library; public `EscPos.NET` command emitters remain the same shape.
+- MIT licence for this library; public `ThermalInk` command emitters remain the same shape.
 
 ## Breaking changes and required migration steps
 
@@ -44,8 +44,8 @@ Old:
 New (local packages until published; two-package maximum):
 
 ```xml
-<PackageReference Include="EscPos.NET" Version="4.0.0" />
-<PackageReference Include="EscPos.NET.Imaging" Version="4.0.0" /> <!-- optional: WebP/broad formats -->
+<PackageReference Include="ThermalInk" Version="4.0.0" />
+<PackageReference Include="ThermalInk.Imaging" Version="4.0.0" /> <!-- optional: WebP/broad formats -->
 ```
 
 Update source usings:
@@ -56,27 +56,27 @@ using ESCPOS_NET;
 using ESCPOS_NET.Emitters;
 
 // new
-using EscPos.NET;
-using EscPos.NET.Emitters;
+using ThermalInk;
+using ThermalInk.Emitters;
 ```
 
 ### 2. Target framework
 
-`ESCPOS_NET 3.x` was `netstandard2.0`. `EscPos.NET 4.0.0` requires **.NET 10 or later** (libraries target `net10.0;net11.0`, plus Windows TFMs for BLE). Applications on .NET Framework, .NET Core 2.x–3.1, .NET 5–9, Xamarin or Unity cannot consume 4.0.0.
+`ESCPOS_NET 3.x` was `netstandard2.0`. `ThermalInk 4.0.0` requires **.NET 10 or later** (libraries target `net10.0;net11.0`, plus Windows TFMs for BLE). Applications on .NET Framework, .NET Core 2.x–3.1, .NET 5–9, Xamarin or Unity cannot consume 4.0.0.
 
 ### 3. Image printing
 
 - `SixLabors.ImageSharp` and the public `SixLabors.ImageSharp` extension method `ToSingleBitPixelByteArray(...)` are **removed**. Replace direct calls with:
 
 ```csharp
-using EscPos.NET.Imaging;
+using ThermalInk.Imaging;
 
 PrinterBitmap bitmap = ImageRasterizerResolver.Default.Rasterize(bytes, new ImageRasterOptions { MaxWidth = 384 });
 printer.Write(e.PrintImage(bitmap, isHiDPI: true));
 ```
 
 - `e.PrintImage(byte[] ...)` / `e.BufferImage(byte[] ...)` remain unchanged and work with StbImageSharp formats: PNG, JPEG, BMP, GIF (first frame), TGA, PSD, HDR, PNM.
-- **WebP** requires the second package `EscPos.NET.Imaging` (SkiaSharp) — automatically used when installed. Core-only WebP/TIFF/SVG throw `NotSupportedException` naming `EscPos.NET.Imaging`.
+- **WebP** requires the second package `ThermalInk.Imaging` (SkiaSharp) — automatically used when installed. Core-only WebP/TIFF/SVG throw `NotSupportedException` naming `ThermalInk.Imaging`.
 - Pipeline is fixed (resize → white composite → grayscale → Stucki dither @0.5 → 1-bpp pack); size/limit options: `MaxWidth`, `MaxHeight`, `Threshold`, `Dither`, `MaxPixels` (default 16,000,000), `MaxDimension` (default 8192).
 - Output differs slightly from ImageSharp 2.1.3 (resampler/dither). The approved golden baseline and diff report are in `tests/golden/`.
 - New API: `IPrinterImageRasterizer`, `StbImageRasterizer`, `SkiaSharpImageRasterizer`, `ImageRasterOptions`, `PrinterBitmap`, `ImageRasterizerResolver`; `BaseCommandEmitter.ImageRasterizer` / `ImageRasterOptions` properties; `PrinterBitmap` overloads on `PrintImage`/`BufferImage`.
@@ -122,7 +122,7 @@ PrinterStatusEventArgs status = await printer.RequestOnlineStatusAsync(e, timeou
 
 ### 7. Bluetooth Low Energy (new)
 
-- Added Windows-only BLE GATT transport inside core `EscPos.NET` (no third package). Application must target a Windows TFM (`net10.0-windows10.0.19041.0` or `net11.0-windows10.0.19041.0`).
+- Added Windows-only BLE GATT transport inside core `ThermalInk` (no third package). Application must target a Windows TFM (`net10.0-windows10.0.19041.0` or `net11.0-windows10.0.19041.0`).
 - API: `BluetoothLEPrinterDiscovery.FindDevicesAsync()`, `BleDeviceInfo`, `BlePrinter.ConnectAsync(BlePrinterOptions[, IBleGattTransport])`, `BlePrinterOptions`, `IBleGattTransport`.
 - Auto-probed service profiles: `ff00` (write `ff02`, notify `ff01`), Microchip Transparent UART `49535343-fe7d-4ae5-8fa9-9fafd205e455` (write `49535343-8841-43f4-a8d4-ecbe34729bb3`, notify `49535343-1e4d-4bd9-ba61-23c647249616`), `18f0` (write `2af1`, notify `2af0`).
 - Non-Windows targets or custom platforms: implement `IBleGattTransport` and pass it to `ConnectAsync(options, transport)`.
@@ -143,7 +143,7 @@ PrinterStatusEventArgs status = await printer.RequestOnlineStatusAsync(e, timeou
 
 - Requires .NET SDK **11.0.101** (`global.json`), central package management (`Directory.Packages.props`), `packages.lock.json`, NuGet audit as errors (`NU1902/1903/1904`).
 - Tests: **xUnit v3 4.0.4 + Microsoft Testing Platform** (`global.json` sets `test.runner`), 3 test projects (unit/network/serial/status/Samba/BLE mocks; golden image; imaging adapter).
-- Local package build: `dotnet pack src/EscPos.NET/EscPos.NET.csproj -c Release -o artifacts/nuget` and `dotnet pack src/EscPos.NET.Imaging/EscPos.NET.Imaging.csproj -c Release -o artifacts/nuget`.
+- Local package build: `dotnet pack src/ThermalInk/ThermalInk.csproj -c Release -o artifacts/nuget` and `dotnet pack src/ThermalInk.Imaging/ThermalInk.Imaging.csproj -c Release -o artifacts/nuget`.
 - CI workflow `.github/workflows/ci.yml` prepared for Windows + Linux (no CI platform connected yet); Dependabot/Renovate not used (manual dependency updates).
 
 ## Security notes
@@ -151,7 +151,7 @@ PrinterStatusEventArgs status = await printer.RequestOnlineStatusAsync(e, timeou
 - `SixLabors.ImageSharp 2.1.3` had 12 advisories (7 high, 5 medium) at review; the last 2.x release (2.1.13) still had 5 open advisories fixed only in the split-licensed 3.2.0. The replacement removes ImageSharp entirely.
 - `System.Text.Json 6.0.4` had a high-severity advisory and was unused; removed.
 - `SuperSimpleTcp` (2021 wrapper) and `Newtonsoft.Json 13.0.1` (sample-only) removed.
-- Current dependency graph (core + `EscPos.NET.Imaging`) reports no vulnerable packages; `NuGetAudit` warnings are errors in builds.
+- Current dependency graph (core + `ThermalInk.Imaging`) reports no vulnerable packages; `NuGetAudit` warnings are errors in builds.
 
 ## More documentation
 

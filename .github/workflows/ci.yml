@@ -30,20 +30,20 @@ jobs:
           global-json-file: global.json
 
       - name: Restore (locked)
-        run: dotnet restore EscPos.NET.sln --locked-mode --nologo
+        run: dotnet restore ThermalInk.sln --locked-mode --nologo
 
       # NuGetAudit warnings NU1902/NU1903/NU1904 are treated as errors via Directory.Build.props.
       - name: Build
-        run: dotnet build EscPos.NET.sln -c Release --no-restore --nologo
+        run: dotnet build ThermalInk.sln -c Release --no-restore --nologo
 
       # global.json selects the Microsoft Testing Platform runner (xUnit v3) for dotnet test.
       - name: Test
-        run: dotnet test EscPos.NET.sln -c Release --no-build --no-restore --nologo
+        run: dotnet test ThermalInk.sln -c Release --no-build --no-restore --nologo
 
       - name: Pack core and imaging packages locally (no publish)
         run: |
-          dotnet pack src/EscPos.NET/EscPos.NET.csproj -c Release --no-restore --nologo -o artifacts
-          dotnet pack src/EscPos.NET.Imaging/EscPos.NET.Imaging.csproj -c Release --no-restore --nologo -o artifacts
+          dotnet pack src/ThermalInk/ThermalInk.csproj -c Release --no-restore --nologo -o artifacts
+          dotnet pack src/ThermalInk.Imaging/ThermalInk.Imaging.csproj -c Release --no-restore --nologo -o artifacts
 
       - name: Upload local packages
         uses: actions/upload-artifact@v4
