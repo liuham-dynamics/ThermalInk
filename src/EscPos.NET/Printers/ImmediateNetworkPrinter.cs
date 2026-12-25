@@ -1,21 +1,19 @@
-using Microsoft.Extensions.Logging;
-using SimpleTcp;
-using System;
-using System.IO;
-using System.Threading.Tasks;
-using System.Reflection;
-using System.Net.Sockets;
-using System.Threading;
-using EscPos.NET.Utils;
-using EscPos.NET.Utilities;
 using EscPos.NET.Emitters;
 using EscPos.NET.Printers;
+using EscPos.NET.Utilities;
+using Microsoft.Extensions.Logging;
+using System;
+using System.IO;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace EscPos.NET
 {
     public class ImmediateNetworkPrinterSettings
     {
-        // Connection string is of the form printer_name:port or ip:port
+        // Connection string is of the form ip:port, hostname:port, or hostname (port defaults to 9100)
         public string ConnectionString { get; set; }
         public uint? ReceiveTimeoutMs { get; set; }
         public uint? SendTimeoutMs { get; set; }
@@ -25,102 +23,168 @@ namespace EscPos.NET
 
     public class ImmediateNetworkPrinter : IImmediatePrinter
     {
-        private readonly ImmediateNetworkPrinterSettings _settings;
+        private const int DefaultPort = 9100;
+        private const int DefaultTimeoutMs = 3000;
+        private const int DefaultConnectTimeoutMs = 5000;
 
+        private readonly ImmediateNetworkPrinterSettings _settings;
+        private readonly int _receiveTimeoutMs;
+        private readonly int _sendTimeoutMs;
+        private readonly int _connectTimeoutMs;
+        private readonly string _host;
+        private readonly int _port;
 
         public ImmediateNetworkPrinter(ImmediateNetworkPrinterSettings settings)
         {
-            _settings = settings;
-            _settings.ReceiveTimeoutMs ??= 3000;
-            _settings.ConnectTimeoutMs ??= 5000;
-            _settings.SendTimeoutMs ??= 3000;
+            _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            if (string.IsNullOrWhiteSpace(settings.ConnectionString))
+            {
+                throw new ArgumentException("ConnectionString must be provided (host:port).", nameof(settings));
+            }
+
+            _receiveTimeoutMs = ToTimeout(settings.ReceiveTimeoutMs, DefaultTimeoutMs);
+            _sendTimeoutMs = ToTimeout(settings.SendTimeoutMs, DefaultTimeoutMs);
+            _connectTimeoutMs = ToTimeout(settings.ConnectTimeoutMs, DefaultConnectTimeoutMs);
+
+            var parts = settings.ConnectionString.Split(':');
+            _host = parts[0];
+            if (string.IsNullOrWhiteSpace(_host))
+            {
+                throw new ArgumentException("ConnectionString host must not be empty.", nameof(settings));
+            }
+
+            if (parts.Length == 1)
+            {
+                _port = DefaultPort;
+            }
+            else if (parts.Length == 2 && int.TryParse(parts[1], out var port) && port > 0 && port <= 65535)
+            {
+                _port = port;
+            }
+            else
+            {
+                throw new ArgumentException($"ConnectionString '{settings.ConnectionString}' must be 'host:port' (for example '192.168.1.50:9100').", nameof(settings));
+            }
         }
+
+        private static int ToTimeout(uint? value, int defaultValue) =>
+            !value.HasValue || value.Value == 0 ? defaultValue : (int)Math.Min(value.Value, int.MaxValue);
 
         private async Task<TcpClient> ConnectAsync()
         {
-            TcpClient client = new TcpClient();
-
-            // ConnectionString is of the form ip:port, or hostname:port, or hostname.
-            var hostnameOrIp = _settings.ConnectionString.Split(':')[0];
-            var port = _settings.ConnectionString.Contains(":") ? int.Parse(_settings.ConnectionString.Split(':')[1]) : 9100;
-
+            var client = new TcpClient();
             try
             {
-                await CancelableTaskRunnerWithTimeout.RunTask(client.ConnectAsync(hostnameOrIp, port), (int)(_settings.ConnectTimeoutMs ?? 0), CancellationToken.None);
+                await WithTimeoutAsync(async cancellationToken =>
+                {
+                    await client.ConnectAsync(_host, _port, cancellationToken).ConfigureAwait(false);
+                    return true;
+                }, _connectTimeoutMs, CancellationToken.None).ConfigureAwait(false);
+                return client;
             }
             catch (Exception e)
             {
-                Logging.Logger?.LogError(e, "[{Function}]:[{PrinterName}] Unable to connect to printer.", $"{this}.{MethodBase.GetCurrentMethod().Name}", _settings.PrinterName);
-                client.Close();
+                Logging.Logger?.LogError(e, "[{Function}]:[{PrinterName}] Unable to connect to printer at {Host}:{Port}.", $"{this}.{MethodBase.GetCurrentMethod().Name}", _settings.PrinterName, _host, _port);
+                client.Dispose();
                 throw;
             }
-
-            return client;
         }
 
         public async Task<bool> GetOnlineStatus(ICommandEmitter emitter)
         {
-            return await GetOnlineStatus(emitter, null);
+            return await GetOnlineStatus(emitter, null).ConfigureAwait(false);
         }
 
         public async Task<bool> GetOnlineStatus(ICommandEmitter emitter, TcpClient client)
         {
-            // Connect to printer, write bytes, and return when complete.
-            var didCreateClient = false;
-            if (client == null)
+            if (emitter == null)
             {
-                client = await ConnectAsync();
-                didCreateClient = true;
+                throw new ArgumentNullException(nameof(emitter));
             }
-            var stream = client.GetStream();
 
-            await WriteAsync(ByteSplicer.Combine(
-                emitter.Initialize(),
-                emitter.Enable(),
-                emitter.RequestOnlineStatus()), client);
-
-            var response = new byte[1];
-            await CancelableTaskRunnerWithTimeout.RunTask(stream.ReadAsync(response, 0, 1), (int)(_settings.ReceiveTimeoutMs ?? 0), CancellationToken.None);
-
-            if (didCreateClient)
+            var didCreateClient = client == null;
+            var activeClient = client ?? await ConnectAsync().ConfigureAwait(false);
+            try
             {
-                client.Close();
+                var stream = activeClient.GetStream();
+
+                var request = ByteSplicer.Combine(
+                    emitter.Initialize(),
+                    emitter.Enable(),
+                    emitter.RequestOnlineStatus());
+
+                await WriteCoreAsync(stream, request).ConfigureAwait(false);
+
+                var response = new byte[1];
+                var bytesRead = await WithTimeoutAsync(
+                    async cancellationToken => await stream.ReadAsync(response.AsMemory(0, 1), cancellationToken).ConfigureAwait(false),
+                    _receiveTimeoutMs,
+                    CancellationToken.None).ConfigureAwait(false);
+
+                return bytesRead == 1 && (response[0] & 0x08) == 0;
             }
-            return (response[0] & 0x08) == 0;
+            finally
+            {
+                if (didCreateClient)
+                {
+                    activeClient.Dispose();
+                }
+            }
         }
-
 
         public async Task WriteAsync(byte[] bytes)
         {
-            await WriteAsync(bytes, default(TcpClient));
-
+            await WriteAsync(bytes, client: null).ConfigureAwait(false);
         }
 
         public async Task WriteAsync(params byte[][] arrays)
         {
-            await WriteAsync(ByteSplicer.Combine(arrays), default(TcpClient));
+            await WriteAsync(bytes: ByteSplicer.Combine(arrays), client: null).ConfigureAwait(false);
         }
 
         public async Task WriteAsync(byte[] bytes, TcpClient client)
         {
-            // We have 2 ways to call this, one with the client supplied and one without.
-            // If the client is sent in, we assume we shouldn't close it, so that it can be reused.
-            // If we create it in this method, it should be closed.
-            var didCreateClient = false;
-            if (client == null)
+            if (bytes == null)
             {
-                client = await ConnectAsync();
-                didCreateClient = true;
+                throw new ArgumentNullException(nameof(bytes));
             }
-            var stream = client.GetStream();
 
-            await CancelableTaskRunnerWithTimeout.RunTask(stream.WriteAsync(bytes, 0, bytes.Length), (int)(_settings.SendTimeoutMs ?? 0), CancellationToken.None);
-
-            if (didCreateClient)
+            var didCreateClient = client == null;
+            var activeClient = client ?? await ConnectAsync().ConfigureAwait(false);
+            try
             {
-                client.Close();
+                await WriteCoreAsync(activeClient.GetStream(), bytes).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (didCreateClient)
+                {
+                    activeClient.Dispose();
+                }
             }
         }
 
+        private async Task WriteCoreAsync(Stream stream, byte[] bytes)
+        {
+            await WithTimeoutAsync(async cancellationToken =>
+            {
+                await stream.WriteAsync(bytes.AsMemory(0, bytes.Length), cancellationToken).ConfigureAwait(false);
+                return true;
+            }, _sendTimeoutMs, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        private static async Task<T> WithTimeoutAsync<T>(Func<CancellationToken, Task<T>> operation, int timeoutMs, CancellationToken cancellationToken)
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(timeoutMs);
+            try
+            {
+                return await operation(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException($"The network printer operation timed out after {timeoutMs} ms.");
+            }
+        }
     }
 }

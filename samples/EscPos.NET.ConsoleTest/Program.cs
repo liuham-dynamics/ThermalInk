@@ -1,5 +1,5 @@
 using EscPos.NET.Emitters;
-using Newtonsoft.Json;
+using System.Text.Json;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -250,7 +250,7 @@ namespace EscPos.NET.ConsoleTest
             var status = (PrinterStatusEventArgs)ps;
             if (status == null) { Console.WriteLine("Status was null - unable to read status from printer."); return; }
             Console.WriteLine($"Printer Online Status: {status.IsPrinterOnline}");
-            Console.WriteLine(JsonConvert.SerializeObject(status));
+            Console.WriteLine(JsonSerializer.Serialize(status));
         }
         private static bool _hasEnabledStatusMonitoring = false;
 

@@ -15,7 +15,11 @@ env:
 
 jobs:
   build-test-pack:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,19 +29,24 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Restore core library and golden tests (locked)
-        run: dotnet restore tests/EscPos.NET.GoldenTests/EscPos.NET.GoldenTests.csproj --locked-mode
+      - name: Restore (locked)
+        run: dotnet restore EscPos.NET.sln --locked-mode --nologo
 
-      - name: Build core library and golden tests
-        run: dotnet build tests/EscPos.NET.GoldenTests/EscPos.NET.GoldenTests.csproj -c Release --no-restore --nologo
+      # NuGetAudit warnings NU1902/NU1903/NU1904 are treated as errors via Directory.Build.props.
+      - name: Build
+        run: dotnet build EscPos.NET.sln -c Release --no-restore --nologo
 
-      - name: Run golden image baseline tests
-        run: dotnet test tests/EscPos.NET.GoldenTests/EscPos.NET.GoldenTests.csproj -c Release --no-build --nologo
+      # global.json selects the Microsoft Testing Platform runner (xUnit v3) for dotnet test.
+      - name: Test
+        run: dotnet test EscPos.NET.sln -c Release --no-build --no-restore --nologo
 
-      # Informational during P0. PR-1 removes ImageSharp / System.Text.Json 6.0.4 and makes this gate blocking.
-      - name: Vulnerability audit (informational until PR-1)
-        continue-on-error: true
-        run: dotnet list src/EscPos.NET/EscPos.NET.csproj package --vulnerable --include-transitive
+      - name: Pack core and imaging packages locally (no publish)
+        run: |
+          dotnet pack src/EscPos.NET/EscPos.NET.csproj -c Release --no-restore --nologo -o artifacts
+          dotnet pack src/EscPos.NET.Imaging/EscPos.NET.Imaging.csproj -c Release --no-restore --nologo -o artifacts
 
-      - name: Pack core library (P0 identity smoke test, not published)
-        run: dotnet pack src/EscPos.NET/EscPos.NET.csproj -c Release --no-restore --nologo -o artifacts
+      - name: Upload local packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.os }}
+          path: artifacts/*.nupkg

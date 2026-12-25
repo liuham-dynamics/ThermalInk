@@ -135,7 +135,6 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.16, )",
           "StbImageSharp": "[2.30.16, )",
-          "SuperSimpleTcp": "[2.4.0, )",
           "System.IO.Ports": "[10.0.16, )"
         }
       },
@@ -153,12 +152,6 @@
         "requested": "[2.30.16, )",
         "resolved": "2.30.16",
         "contentHash": "qg1i+NHihXVKLKYacGKrauhSQIGL31eBWcTC4Vc7jnGmBFj87LkRuCdXB5aDZisWMRnB6x2mcfwYXQxMWEG/lw=="
-      },
-      "SuperSimpleTcp": {
-        "type": "CentralTransitive",
-        "requested": "[2.4.0, )",
-        "resolved": "2.4.0",
-        "contentHash": "R/qDlUNKudP3QgbJogEv/KYFsAqNNHHr9vcx5l0664itKPBJ4ghRIatnKFI5INgnvwfcpfoqKx5TjmkCp1c2iA=="
       },
       "System.IO.Ports": {
         "type": "CentralTransitive",
@@ -298,7 +291,6 @@
         "type": "Project",
         "dependencies": {
           "StbImageSharp": "[2.30.16, )",
-          "SuperSimpleTcp": "[2.4.0, )",
           "System.IO.Ports": "[10.0.16, )"
         }
       },
@@ -307,12 +299,6 @@
         "requested": "[2.30.16, )",
         "resolved": "2.30.16",
         "contentHash": "qg1i+NHihXVKLKYacGKrauhSQIGL31eBWcTC4Vc7jnGmBFj87LkRuCdXB5aDZisWMRnB6x2mcfwYXQxMWEG/lw=="
-      },
-      "SuperSimpleTcp": {
-        "type": "CentralTransitive",
-        "requested": "[2.4.0, )",
-        "resolved": "2.4.0",
-        "contentHash": "R/qDlUNKudP3QgbJogEv/KYFsAqNNHHr9vcx5l0664itKPBJ4ghRIatnKFI5INgnvwfcpfoqKx5TjmkCp1c2iA=="
       },
       "System.IO.Ports": {
         "type": "CentralTransitive",

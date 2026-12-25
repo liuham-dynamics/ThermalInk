@@ -5,22 +5,16 @@
   </PropertyGroup>
 
   <!--
-    PR-1: ImageSharp, System.Text.Json and full Microsoft.Extensions.Logging removed from core.
-    Remaining baseline versions (SuperSimpleTcp, Newtonsoft.Json, ConsoleTest logging, old test stack)
-    are upgraded/removed in PR-3.
+    PR-3 final dependency set: no ImageSharp, no System.Text.Json package, no SuperSimpleTcp,
+    no Newtonsoft.Json, no VSTest-only test packages. Tests use xUnit v3 + Microsoft Testing Platform.
   -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="6.0.0" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.2.0" />
-    <PackageVersion Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="StbImageSharp" Version="2.30.16" />
-    <PackageVersion Include="SuperSimpleTcp" Version="2.4.0" />
     <PackageVersion Include="System.IO.Ports" Version="10.0.16" />
-    <PackageVersion Include="xunit" Version="2.4.1" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="2.4.5" />
-    <PackageVersion Include="coverlet.collector" Version="3.1.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 
 </Project>
