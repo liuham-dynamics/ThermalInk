@@ -42,7 +42,7 @@ namespace EscPos.NET.Imaging
             return new PrinterBitmap(targetWidth, targetHeight, DitherAndPack(sized, targetWidth, targetHeight, options.Threshold, options.Dither));
         }
 
-        private static void ValidateOptions(ImageRasterOptions options)
+        internal static void ValidateOptions(ImageRasterOptions options)
         {
             if (double.IsNaN(options.Threshold) || options.Threshold < 0d || options.Threshold > 1d)
             {
@@ -70,7 +70,7 @@ namespace EscPos.NET.Imaging
             }
         }
 
-        private static void ValidateDimensions(int width, int height, ImageRasterOptions options, string label)
+        internal static void ValidateDimensions(int width, int height, ImageRasterOptions options, string label)
         {
             if (width <= 0 || height <= 0)
             {
