@@ -1,4 +1,5 @@
 using EscPos.NET.Emitters.BaseCommandValues;
+using EscPos.NET.Imaging;
 using System.Text;
 
 namespace EscPos.NET.Emitters
@@ -68,9 +69,13 @@ namespace EscPos.NET.Emitters
 
         byte[] BufferImage(byte[] image, int maxWidth, bool isLegacy = false, int color = 1);
 
+        byte[] BufferImage(PrinterBitmap image, bool isLegacy = false, int color = 1);
+
         byte[] WriteImageFromBuffer();
 
         byte[] PrintImage(byte[] image, bool isHiDPI, bool isLegacy = false, int maxWidth = -1, int color = 1);
+
+        byte[] PrintImage(PrinterBitmap image, bool isHiDPI, bool isLegacy = false, int color = 1);
 
         /* Status Commands */
         byte[] EnableAutomaticStatusBack();

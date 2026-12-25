@@ -33,5 +33,9 @@ Remove-Item Env:UPDATE_GOLDEN
 
 PR-1 must attach a summary of every changed case and a human-approved reason
 (for example, resampler/dither differences) to `image-baseline.json`.
-Side-by-side bitmap previews for review are produced by the PR-1 comparison
-harness; they are not stored in this folder to keep the repository small.
+
+- `previews/baseline/` — 1-bpp PBM previews of the unique `(image, maxWidth)` rasters
+  produced by ImageSharp 2.1.3 before removal (25 files; captured 2026-12-25).
+- `previews/new/` — the same previews produced by the StbImageSharp rasterizer in PR-1.
+- `image-diff-report.md` — old-vs-new pixel comparison; owner approval is required
+  (P0-7 = A, DG-2 = A) before `image-baseline.json` is regenerated with `UPDATE_GOLDEN=1`.

@@ -1,12 +1,28 @@
+using System;
 using EscPos.NET.Emitters.BaseCommandValues;
+using EscPos.NET.Imaging;
 using EscPos.NET.Utilities;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace EscPos.NET.Emitters
 {
     public abstract partial class BaseCommandEmitter : ICommandEmitter
     {
+        private IPrinterImageRasterizer _imageRasterizer;
+
+        /// <summary>
+        /// Rasterizer used by the byte[] PrintImage/BufferImage overloads.
+        /// When not explicitly set, resolves <see cref="ImageRasterizerResolver.Default"/>
+        /// (StbImageSharp by default; auto-selects the EscPos.NET.Imaging adapter when referenced).
+        /// </summary>
+        public IPrinterImageRasterizer ImageRasterizer
+        {
+            get => _imageRasterizer ?? ImageRasterizerResolver.Default;
+            set => _imageRasterizer = value;
+        }
+
+        /// <summary>Limits and threshold options applied to image rasterization.</summary>
+        public ImageRasterOptions ImageRasterOptions { get; set; } = new ImageRasterOptions();
+
         private byte[] GetImageHeader(int commandLength)
         {
             byte[] lengths = new byte[4];
@@ -39,9 +55,31 @@ namespace EscPos.NET.Emitters
             return builder.ToArray();
         }
 
+        /// <summary>Decodes and rasterizes <paramref name="image"/> using <see cref="ImageRasterizer"/>, then builds the ESC/POS image command.</summary>
         public virtual byte[] BufferImage(byte[] image, int maxWidth = -1, bool isLegacy = false, int color = 1)
         {
-            ByteArrayBuilder imageCommand = new ByteArrayBuilder();
+            if (image == null)
+            {
+                throw new ArgumentNullException(nameof(image));
+            }
+
+            var options = (ImageRasterOptions ?? new ImageRasterOptions()).Clone();
+            if (maxWidth != -1)
+            {
+                options.MaxWidth = maxWidth;
+            }
+
+            var bitmap = ImageRasterizer.Rasterize(image, options);
+            return BufferImage(bitmap, isLegacy, color);
+        }
+
+        /// <summary>Builds the ESC/POS image command from an already rasterized bitmap (no decoder required).</summary>
+        public virtual byte[] BufferImage(PrinterBitmap image, bool isLegacy = false, int color = 1)
+        {
+            if (image == null)
+            {
+                throw new ArgumentNullException(nameof(image));
+            }
 
             byte colorByte;
             switch (color)
@@ -57,19 +95,12 @@ namespace EscPos.NET.Emitters
                     break;
             }
 
-            int width;
-            int height;
-            byte[] imageData;
-            using (var img = Image.Load<Rgba32>(image))
-            {
-                imageData = img.ToSingleBitPixelByteArray(maxWidth: maxWidth == -1 ? (int?)null : maxWidth);
-                height = img.Height;
-                width = img.Width;
-            }
-
+            int width = image.Width;
+            int height = image.Height;
             byte heightL = (byte)height;
             byte heightH = (byte)(height >> 8);
 
+            ByteArrayBuilder imageCommand = new ByteArrayBuilder();
             if (isLegacy)
             {
                 var byteWidth = (width + 7 & -8) / 8;
@@ -84,16 +115,17 @@ namespace EscPos.NET.Emitters
                 imageCommand.Append(new byte[] { 0x30, 0x70, 0x30, 0x01, 0x01, colorByte, widthL, widthH, heightL, heightH });
             }
 
-            imageCommand.Append(imageData);
+            imageCommand.Append(image.Data);
 
             // Load image to print buffer
-            ByteArrayBuilder response = new ByteArrayBuilder();
-            byte[] imageCommandBytes = imageCommand.ToArray();
-            if (!isLegacy)
+            if (isLegacy)
             {
-                response.Append(GetImageHeader(imageCommandBytes.Length));
+                return imageCommand.ToArray();
             }
 
+            ByteArrayBuilder response = new ByteArrayBuilder();
+            byte[] imageCommandBytes = imageCommand.ToArray();
+            response.Append(GetImageHeader(imageCommandBytes.Length));
             response.Append(imageCommandBytes);
             return response.ToArray();
         }
@@ -118,6 +150,17 @@ namespace EscPos.NET.Emitters
             {
                 return ByteSplicer.Combine(SetImageDensity(isHiDPI), BufferImage(image, maxWidth, isLegacy, color), WriteImageFromBuffer());
             }
+        }
+
+        /// <summary>Prints an already rasterized bitmap (no decoder required).</summary>
+        public virtual byte[] PrintImage(PrinterBitmap image, bool isHiDPI, bool isLegacy = false, int color = 1)
+        {
+            if (isLegacy)
+            {
+                return BufferImage(image, isLegacy, color);
+            }
+
+            return ByteSplicer.Combine(SetImageDensity(isHiDPI), BufferImage(image, isLegacy, color), WriteImageFromBuffer());
         }
     }
 }
