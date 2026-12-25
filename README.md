@@ -1,292 +1,192 @@
-> **EscPos.NET fork note (P0, 2026-12-25):** This repository is being modernized and packaged locally as **`EscPos.NET`** (core package) with the optional **`EscPos.NET.Imaging`** package. Projects now live under `src/`, `samples/` and `tests/`; the solution is `EscPos.NET.sln`; C# namespaces are `EscPos.NET*`. The README below is the original upstream ESCPOS.NET documentation and will be rewritten in PR-5 (package references, transport/status behavior, image stack and migration notes).
+# EscPos.NET
 
-<img src="https://raw.githubusercontent.com/lukevp/ESC-POS-.NET/master/banner2.jpg" />
-<h1 align="center">ESCPOS.NET - Easy to use, Cross-Platform, Fast and Efficient.</h1>
-<br />
-<p align="center">
-  <a href="https://raw.githubusercontent.com/lukevp/ESC-POS-.NET/master/LICENSE">
-    <img src="https://img.shields.io/github/license/lukevp/ESC-POS-.NET" />
-  </a>
-  <a href="https://github.com/lukevp/ESC-POS-.NET/issues">
-    <img src="https://img.shields.io/github/issues/lukevp/ESC-POS-.NET" /> 
-    <img alt="GitHub closed issues" src="https://img.shields.io/github/issues-closed/lukevp/ESC-POS-.NET">
-  </a>
-  <a href="https://www.nuget.org/packages/ESCPOS_NET/">
-    <img alt="Nuget" src="https://img.shields.io/nuget/dt/ESCPOS_NET?label=NuGet%20downloads">
-    </a>
-   <a href="https://github.com/lukevp/ESC-POS-.NET/graphs/contributors">
-    <img alt="GitHub contributors" src="https://img.shields.io/github/contributors/lukevp/ESC-POS-.NET">
-    </a>
-</p>
-ESCPOS.NET is a super easy to use library that supports the most common functionality of the ESC/POS standard by Epson.  It is highly compatible, and runs on full framework .NET as well as .NET Core.
+Community-maintained ESC/POS library for .NET 10/11 (fork of ESC-POS.NET). It generates ESC/POS commands and talks to thermal receipt printers over serial/USB-serial, Bluetooth SPP, TCP, local files/memory and Samba shares.
 
-It works with Serial, USB, Ethernet, and WiFi printers, and works great on Windows, Linux and OSX.
+## Packages — install at most two
 
-This library is used for thermal receipt printers, line displays, cash drawers, and more!
+| Package | Purpose |
+|---|---|
+| **`EscPos.NET`** | Core library: text, styles, barcodes, 2D codes, cash drawer, transports, status API, built-in image rasterizer (PNG, JPEG, BMP, GIF first frame, TGA, PSD, HDR, PNM via StbImageSharp). |
+| **`EscPos.NET.Imaging`** | Optional second package (SkiaSharp). Adds WebP/broad-format decoding. Automatically selected when referenced; explicit `ImageRasterizer` still overrides. |
 
-ESC/POS is a binary protocol that's a type of "raw" text, which means you do not need drivers to use it.  
+Installing both packages is the complete feature set. No other packages are required.
 
-This library encompasses helper functions that assist in creating the binary command stream that is needed to control this hardware, as well as the underlying communications that are needed to interface with the hardware.  
-
-This means that Bluetooth, WiFi, Ethernet, USB, and Serial printers are all usable with just this software library and nothing else.
-
-# Get Started
-
-## Step 1: Create a Printer object
-```csharp
-// Ethernet or WiFi (This uses an Immediate Printer, no live paper status events, but is easier to use)
-var hostnameOrIp = "192.168.1.50";
-var port = 9100;
-var printer = new ImmediateNetworkPrinter(new ImmediateNetworkPrinterSettings() { ConnectionString = $"{hostnameOrIp}:{port}", PrinterName = "TestPrinter" });
-
-// USB, Bluetooth SPP, or Serial - choose the COM port assigned to your printer.
-// Windows reassigns Bluetooth COM ports when a printer is paired/re-paired; enumerate them
-// (SerialPort.GetPortNames(), or `Get-PnpDevice -Class Ports`) instead of hard-coding COM5.
-var printer = new SerialPrinter(new SerialPrinterOptions { PortName = "COM7", BaudRate = 115200 });
-
-// Linux output to USB / Serial file
-var printer = new FilePrinter(filePath: "/dev/usb/lp0");
-
-// Samba
-var printer = new SambaPrinter(tempFileBasePath: @"C:\Temp", filePath: "\\computer\printer");
+```powershell
+dotnet add package EscPos.NET
+dotnet add package EscPos.NET.Imaging   # optional: WebP/broad formats
 ```
-## Step 1a (optional): Monitor for Events - out of paper, cover open... 
+
+Open source with NuGet: packages are built locally for manual publishing (`dotnet pack -c Release -o artifacts/nuget`).
+
+## Target frameworks
+
+- `EscPos.NET` and `EscPos.NET.Imaging`: **`net10.0`**, **`net11.0`**.
+- Samples and tests: `net10.0`.
+- `netstandard2.0` is no longer targeted (breaking change from ESCPOS_NET 3.0.0).
+
+## Quick start
+
+### Serial / USB-serial / Bluetooth SPP
+
+Windows reassigns Bluetooth COM ports when a printer is paired or re-paired — never hard-code a port name. Enumerate ports and choose the one assigned to your printer (Windows Settings → Bluetooth & devices → Devices → More Bluetooth settings → COM Ports, or `Get-PnpDevice -Class Ports`).
+
 ```csharp
-// Define a callback method.
-static void StatusChanged(object sender, EventArgs ps)
+using EscPos.NET;
+using EscPos.NET.Emitters;
+
+// SerialPort.GetPortNames() lists available ports; COM7 is only an example.
+var options = new SerialPrinterOptions
 {
-    var status = (PrinterStatusEventArgs)ps;
-    Console.WriteLine($"Status: {status.IsPrinterOnline}");
-    Console.WriteLine($"Has Paper? {status.IsPaperOut}");
-    Console.WriteLine($"Paper Running Low? {status.IsPaperLow}");
-    Console.WriteLine($"Cash Drawer Open? {status.IsCashDrawerOpen}");
-    Console.WriteLine($"Cover Open? {status.IsCoverOpen}");
-}
+    PortName = "COM7",
+    BaudRate = 115200,
+    // Defaults preserve legacy SerialPort behaviour (8-N-1, no handshake, DTR/RTS off)
+    // and add finite timeouts: ReadTimeoutMs=250, WriteTimeoutMs=3000, OpenTimeoutMs=15000.
+    ReconnectOnFailure = false, // opt-in reconnect
+};
 
-... 
+using var printer = new SerialPrinter(options);
+var e = new EPSON();
 
-// In your program, register event handler to call the method when printer status changes:
-printer.StatusChanged += StatusChanged;
-
-// and status events are raised automatically for valid status frames; there is no
-// StartMonitoring() method - the read loop starts after the serial port opens.
-
+printer.Write(e.Initialize());
+printer.Write(e.CenterAlign());
+printer.Write(e.SetStyles(PrintStyle.Bold | PrintStyle.DoubleHeight));
+printer.Write(e.PrintLine("EscPos.NET"));
+printer.Write(e.SetStyles(PrintStyle.None));
+printer.Write(e.LeftAlign());
+printer.Write(e.PrintLine("Hello, receipt!"));
+printer.Write(e.FeedLines(3));
 ```
 
-## Step 2: Write a receipt to the printer
+Opening an unreachable/wrong port throws an `IOException` or `TimeoutException` naming the port and the Bluetooth COM-port reassignment hint. `SerialPrinter` starts its background read/write loops only after the port opens, so a failed constructor does not leak tasks.
+
+### Network printers
+
 ```csharp
-var e = new EPSON();
-printer.Write( // or, if using and immediate printer, use await printer.WriteAsync
-  ByteSplicer.Combine(
-    e.CenterAlign(),
-    e.PrintImage(File.ReadAllBytes("images/pd-logo-300.png"), true),
-    e.PrintLine(""),
-    e.SetBarcodeHeightInDots(360),
-    e.SetBarWidth(BarWidth.Default),
-    e.SetBarLabelPosition(BarLabelPrintPosition.None),
-    e.PrintBarcode(BarcodeType.ITF, "0123456789"),
-    e.PrintLine(""),
-    e.PrintLine("B&H PHOTO & VIDEO"),
-    e.PrintLine("420 NINTH AVE."),
-    e.PrintLine("NEW YORK, NY 10001"),
-    e.PrintLine("(212) 502-6380 - (800)947-9975"),
-    e.SetStyles(PrintStyle.Underline),
-    e.PrintLine("www.bhphotovideo.com"),
-    e.SetStyles(PrintStyle.None),
-    e.PrintLine(""),
-    e.LeftAlign(),
-    e.PrintLine("Order: 123456789        Date: 02/01/19"),
-    e.PrintLine(""),
-    e.PrintLine(""),
-    e.SetStyles(PrintStyle.FontB),
-    e.PrintLine("1   TRITON LOW-NOISE IN-LINE MICROPHONE PREAMP"),
-    e.PrintLine("    TRFETHEAD/FETHEAD                        89.95         89.95"),
-    e.PrintLine("----------------------------------------------------------------"),
-    e.RightAlign(),
-    e.PrintLine("SUBTOTAL         89.95"),
-    e.PrintLine("Total Order:         89.95"),
-    e.PrintLine("Total Payment:         89.95"),
-    e.PrintLine(""),
-    e.LeftAlign(),
-    e.SetStyles(PrintStyle.Bold | PrintStyle.FontB),
-    e.PrintLine("SOLD TO:                        SHIP TO:"),
-    e.SetStyles(PrintStyle.FontB),
-    e.PrintLine("  FIRSTN LASTNAME                 FIRSTN LASTNAME"),
-    e.PrintLine("  123 FAKE ST.                    123 FAKE ST."),
-    e.PrintLine("  DECATUR, IL 12345               DECATUR, IL 12345"),
-    e.PrintLine("  (123)456-7890                   (123)456-7890"),
-    e.PrintLine("  CUST: 87654321"),
-    e.PrintLine(""),
-    e.PrintLine("")
-  )
-);
-```
-## Step 3: Print special characters 
-Before you proceed, please make sure you understand the CodePages your printer supports, and if necessary use the [CodePage](https://github.com/lukevp/ESC-POS-.NET/blob/7edaa3f0d9f7298ffe33517074fbc3622e4192a9/ESCPOS_NET/Emitters/BaseCommandEmitter/CharacterCommands.cs#L24) command to change it accordingly to the wanted [encoding](https://en.wikipedia.org/wiki/Character_encoding).
+// One-shot connection per write (async, with connect/send/receive timeouts)
+var immediate = new ImmediateNetworkPrinter(new ImmediateNetworkPrinterSettings
+{
+    ConnectionString = "192.168.1.50:9100",
+    PrinterName = "KitchenPrinter",
+    ConnectTimeoutMs = 5000,
+    SendTimeoutMs = 3000,
+    ReceiveTimeoutMs = 3000,
+});
+await immediate.WriteAsync(e.PrintLine("Order #123"));
 
-The problem folks usually run into is that C# strings are Unicode, so you are able to declare a string with, for example, the value `€` in C#, but unfortunately, that value does not correctly map to an ASCII 8-bit value that is printable using the standard 7-bit + extended codepages. See [here](https://www.compart.com/en/unicode/U+20AC) for more information
-
-So below an example of how to print `€`
-```cs
-    // € is char 0xD5 at PC858_EURO CodePage
-    var EURO = new byte[] { 0xD5 };
-    printer.Write(ByteSplicer.Combine(e.CodePage(CodePage.PC858_EURO), EURO));
-
-    //Optionally you can return to whatever default CodePage you had before. PC437 in this example
-    printer.Write(e.CodePage(CodePage.PC437_USA_STANDARD_EUROPE_DEFAULT));
-```
-Refer to [this code](https://github.com/lukevp/ESC-POS-.NET/blob/7edaa3f0d9f7298ffe33517074fbc3622e4192a9/ESCPOS_NET.ConsoleTest/TestCodePages.cs#L6-L41) to test your current CodePage, and to [this post](https://github.com/lukevp/ESC-POS-.NET/issues/103#issuecomment-778874734) for a full explanation.
-
-### Printing Chinese characters
-Assuming your printer has its default CodePage to match [GBK Enconding](https://en.wikipedia.org/wiki/GBK_(character_encoding)) you could accomplish printing chinese characters in 2 ways:
-
-#### 1 - Defining the Encoding in the Emitter
-```cs
-var e = new EPSON { Encoding = System.Text.Encoding.GetEncoding("GBK") };
-string chineseCharactersString = "汉字";
-
-printer.Write( 
-  ByteSplicer.Combine(
-    e.CenterAlign(),
-    e.Print("------------------------------------------"),
-    e.PrintLine(),
-    e.Print(chineseCharactersString),
-    e.PrintLine(),
-    e.Print("------------------------------------------"),
-    e.RightAlign(),
-    e.PrintLine()
-  )
-);
+// Persistent connection with automatic reconnect and Connected/Disconnected events
+var persistent = new NetworkPrinter(new NetworkPrinterSettings
+{
+    ConnectionString = "192.168.1.50:9100",
+    PrinterName = "FrontCounter",
+});
+persistent.Write(e.PrintLine("Ready"));
 ```
 
-#### 2 - Encoding all strings and directly using them in the Write() method
-```cs
-var encoding = System.Text.Encoding.GetEncoding("GBK");
-var e = new EPSON();
-string chineseCharactersString = "汉字";
-printer.Write( 
-  ByteSplicer.Combine(
-    e.CenterAlign(),
-    e.Print("------------------------------------------"),
-    e.PrintLine(),
-    encoding.GetBytes(chineseCharactersString),
-    e.PrintLine(),
-    e.Print("------------------------------------------"),
-    e.RightAlign(),
-    e.PrintLine()
-  )
-);
-```
-#### Important Note
-If you are using this library with .NET and not .NET Framework, an [extra step](https://learn.microsoft.com/en-us/dotnet/api/system.text.codepagesencodingprovider.instance?view=net-8.0) might be needed before you pass on the Enconding instance to the library
+Both use BCL `TcpClient` (SuperSimpleTcp removed in 4.0.0). No background connection loops run unless a `NetworkPrinter` is created.
 
-![image](https://github.com/lukevp/ESC-POS-.NET/assets/10572656/01c9f3d3-ff83-4450-9178-0a3d2ea7eeaf)
+### In-memory / file / Samba
 
-This means you need to register the provider once with the line below before you instantiate the Encoding with `System.Text.Encoding.GetEncoding` method.
-```cs
-Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+```csharp
+var memory = new MemoryPrinter();
+memory.Write(e.PrintLine("capture me"));
+byte[] commandBytes = memory.GetAllData();
+
+var filePrinter = new FilePrinter("/dev/usb/lp0");          // Linux USB printer device file
+var samba = new SambaPrinter(@"C:\Temp\escpos-staging", @"\\server\receipt-printer");
 ```
 
-More details about .NET and Encoding [here](https://learn.microsoft.com/en-us/dotnet/standard/base-types/character-encoding).
+`SambaPrinter` buffers a complete job in memory and copies it to the share on flush (after ~50 ms idle or ≥ 200 bytes).
 
-# Supported Platforms
-Desktop support (WiFI, Ethernet, Bluetooth, USB, Serial):
-* Windows
-  - Windows 7+ can support .NET Core or the .NET 471 runtime, and can use this library.
-* Linux 
-  - ARM platforms such as Raspberry Pi
-  - x86/64 platform
-* Mac OSX
-  - Tested from High Sierra to Monterrey, both Intel and M1 architectures
+## Images
 
-Mobile support (WiFi/Ethernet only):
-**ImmediateNetworkPrinter is the recommended integration type for mobile usage, since mobile applications can background your application at any time**
-* Xamarin.Forms
-* iOS
-  - Xamarin.iOS
-* Android
-  - Xamarin.Android
-* Windows
-  - UWP
+```csharp
+using EscPos.NET.Imaging;
 
-# Supported Hardware
-Epson thermal receipt printers are supported, and most common functions such as test printing, styling, alignment, image printing, and barcode printing.
+// Decoded by the resolved rasterizer (StbImageSharp by default; SkiaSharp when EscPos.NET.Imaging is installed)
+printer.Write(e.PrintImage(File.ReadAllBytes("logo.png"), isHiDPI: true));
+printer.Write(e.PrintImage(File.ReadAllBytes("photo.jpg"), isHiDPI: true, maxWidth: 384));
 
-Generic thermal printers that implement ESC/POS typically work, for example the Royal PT-300, and BemaTech printers are also tested by some members of the community, @juliogamasso and @ivanmontilla.
+// Pre-rasterized input: no image decoder needed
+PrinterBitmap bitmap = ImageRasterizerResolver.Default.Rasterize(
+    File.ReadAllBytes("logo.png"),
+    new ImageRasterOptions { MaxWidth = 384 });
+printer.Write(e.PrintImage(bitmap, isHiDPI: true));
 
-Cash Drawers are supported, as are Line Displays.
+// Explicit override (example: force a specific rasterizer)
+var exposer = new EPSON { ImageRasterizer = new SkiaSharpImageRasterizer() };
+```
 
+- Fixed pipeline: fit/resize (aspect-preserving) → composite on white → grayscale → Stucki dither (threshold 0.5) → 1-bpp packing. GIF uses the first frame.
+- Limits (configurable on `ImageRasterOptions` or `e.ImageRasterOptions`): **16,000,000 pixels**, **8192 px per side**.
+- With core only, WebP/TIFF/SVG throw `NotSupportedException` naming `EscPos.NET.Imaging`. With both packages, WebP and broad formats are decoded automatically.
+- Scale/dither output differs slightly from the old ImageSharp pipeline; see `tests/golden/image-diff-report.md`.
 
-## Further Documentation and Usage
-Check out the ESCPOS_NET.ConsoleTest for a comprehensive test suite that covers all implemented functions.
+## Status
 
-This package is available on NuGet @ https://www.nuget.org/packages/ESCPOS_NET/
+```csharp
+using var printer = new SerialPrinter(new SerialPrinterOptions { PortName = "COM7" });
 
-Please comment / DM / open issues and let me know how the library is working for you!
+// Awaitable request/response (works with 1-byte DLE EOT replies such as MTP-II 0x16 and 4-byte ASB frames)
+PrinterStatusEventArgs status = await printer.RequestOnlineStatusAsync(e, timeoutMs: 3000);
+Console.WriteLine($"Online: {status.IsPrinterOnline}, Paper out: {status.IsPaperOut}");
 
-## Contributors
-Thanks to all of our contributors working to make this the best .NET thermal printer library out there!! 
+// Or observe validated status events (no events are raised for invalid/partial frames)
+printer.StatusChanged += (_, s) =>
+{
+    var st = (PrinterStatusEventArgs)s;
+    Console.WriteLine($"online={st.IsPrinterOnline} paperOut={st.IsPaperOut} coverOpen={st.IsCoverOpen}");
+};
+printer.ErrorOccurred += (_, err) => Console.WriteLine($"{err.Operation}: {err.Exception.Message}");
+```
 
-* [@lukevp](https://github.com/lukevp)
-* [@juliogamasso](https://github.com/juliogamasso)
-* [@naaeef](https://github.com/naaeef)
-* [@netgg93](https://github.com/netgg93)
-* [@igorocampos](https://github.com/igorocampos)
-* [@kodejack](https://github.com/kodejack)
-* [@hollandar](https://github.com/hollandar)
-* [@nickcharlton](https://github.com/nickcharlton)
+There is no `StartMonitoring()` method. Do not gate printing on `StatusChanged`; many printers (including the tested MTP-II) reply to `DLE EOT` with a single byte and do not send Automatic Status Back frames. Use `RequestOnlineStatusAsync` when you need status.
 
-# USB Usage Guide
+### MTP-II / Bluetooth notes
 
-For cross-platform support and ease of maintenance, all USB printers are supported over Serial-USB interfaces.  These are full-speed and work just as well as native USB as long as you have your port settings optimized.
+- Classic Bluetooth SPP printers appear as a Windows COM port. Bluetooth COM ports are reassigned on pairing/re-pairing; the old sample's hard-coded `COM5` was wrong on the test machine (working `MTP-II_7B2F` was `COM7`).
+- `SerialPrinter` handles 1-byte real-time status (`0x16` = online) and 4-byte ASB blocks.
+- BLE GATT printers (for example dual-mode `MTP-II_0EFC` when only BLE is reachable) are **not supported** in 4.0.0; BLE GATT transport is deferred. Try classic SPP first when the unit is powered.
 
-On Linux and Mac, USB for Epson printers is exposed as a serial port directly by the os under /dev/ttyusb or something similar based on your platform, and doesn't require drivers.  
+## Text encoding
 
-On Windows, you must install some type of virtual COM port driver for native USB support, and then map your printer to a specific port, or use a USB-Serial cable and use a serial printer.
+When `e.Encoding` is `null`, `Print`/`PrintLine` keep the legacy behaviour of mapping each `char` to its low byte. For non-ASCII text set an encoding that matches your printer code page (e.g. `e.Encoding = Encoding.GetEncoding("GBK")`; on .NET call `Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)` first) and select the matching `e.CodePage(CodePage....)`.
 
-If you have an official Epson printer, the link to install it from Epson is here: https://download.epson-biz.com/modules/pos/index.php?page=single_soft&cid=6481&scat=36&pcat=5
+## Breaking changes from ESCPOS_NET 3.0.0
 
-If you do not have an official Epson printer, you will have to find a compatible way to expose the USB interface as a virtual Serial port.
+- Package, assembly and namespaces renamed: `ESCPOS_NET` → **`EscPos.NET`** (e.g. `using EscPos.NET.Emitters;`). The second package is `EscPos.NET.Imaging`.
+- `netstandard2.0` dropped; library targets `net10.0;net11.0`.
+- `SixLabors.ImageSharp` and the public `SixLabors.ImageSharp` `ToSingleBitPixelByteArray` extension removed; new `EscPos.NET.Imaging` types (`IPrinterImageRasterizer`, `PrinterBitmap`, `ImageRasterOptions`, `StbImageRasterizer`, `ImageRasterizerResolver`) and `PrinterBitmap` overloads added.
+- `SuperSimpleTcp`, package `System.Text.Json`, full `Microsoft.Extensions.Logging` (library) and `Newtonsoft.Json` (sample) removed.
+- `SerialPrinter` timeouts are finite by default (`ReadTimeoutMs=250`, `WriteTimeoutMs=3000`, `OpenTimeoutMs=15000`); use `SerialPrinterOptions` for DTR/RTS, handshake, reconnect, etc.
+- `VirtualPrinter` and unused `PrinterOptions` removed. `SambaPrinter` now actually writes its buffered job.
+- `BasePrinter` no longer starts loops in its constructor; `ErrorOccurred` added; `RequestOnlineStatusAsync` added; status parsing fixed for single-byte replies.
+- `nuget.exe` removed from the repository.
 
-NOTE: The cross platform .NET library we use from Microsoft only supports COM ports 8 and below on windows, so be sure not to use a very high # COM port.
+## Build, test and pack
 
+```powershell
+dotnet restore EscPos.NET.sln --locked-mode
+dotnet build EscPos.NET.sln -c Release --no-restore
+dotnet test EscPos.NET.sln -c Release --no-build      # xUnit v3 + Microsoft Testing Platform (see global.json)
+dotnet pack src/EscPos.NET/EscPos.NET.csproj -c Release -o artifacts/nuget
+dotnet pack src/EscPos.NET.Imaging/EscPos.NET.Imaging.csproj -c Release -o artifacts/nuget
+```
 
-# Implemented Commands
+Requires .NET SDK 11.0.101 (pinned in `global.json`). NuGet audit warnings `NU1902/NU1903/NU1904` are errors.
 
-Most common commands are implemented natively in the library's included emitter.
-## Bit Image Commands
-* `ESC ✻` Select bit-image mode
-* `GS ( L` OR `GS 8 L` Set graphics data
-    * Set the reference dot density for graphics.
-    * Print the graphics data in the print buffer.
-    * Store the graphics data in the print buffer (raster format).
+## Project layout
 
-## Character Commands
-* `ESC !` Select print mode(s)
-* `GS B` Turn white/black reverse print mode on/off - Thanks @juliogamasso!
+```
+src/EscPos.NET/                  core library + built-in imaging
+src/EscPos.NET.Imaging/          SkiaSharp adapter package
+samples/EscPos.NET.ConsoleTest/  interactive sample
+samples/EscPos.NET.TCPPrintServerTest/  tiny loopback echo server sample
+tests/EscPos.NET.UnitTest/       unit, network loopback, serial/status, Samba tests
+tests/EscPos.NET.GoldenTests/    image golden baseline + rasterizer tests
+tests/EscPos.NET.Imaging.Tests/  SkiaSharp adapter tests
+tests/golden/                    baseline, previews (PBM), image-diff-report.md
+```
 
-## Print Commands
-* `LF` Print and line feed
-* `CR` Print and carriage return
-* `ESC J` Print and feed paper
-* `ESC K` Print and reverse feed
-* `ESC d` Print and feed n lines
-* `ESC e` Print and reverse feed n lines
+## License
 
-## Bar Code Commands
-* `GS H` Select print position of HRI characters
-* `GS f` Select font for HRI characters
-* `GS h` Set bar code height
-* `GS k` Print bar code
-* `GS w` Set bar code width
-* `GS ( k` Print 2D bar codes (QRCode and PDF417)
-
-## Status Commands
-* `GS a` Enable/disable Automatic Status Back (ASB)
-
-## Open Cash Drawer Commands
-* `ESC p 0` Open cash drawer pin 2
-* `ESC p 1` Open cash drawer pin 5
-
-## Miscellaneous Commands
-* `ESC @` Initialize printer
+MIT — see `LICENSE`. Third-party notices are in `THIRD-PARTY-NOTICES.md`. EscPos.NET is a community fork of ESC-POS.NET by Luke Paireepinart and contributors and is not affiliated with or endorsed by Epson. ESC/POS is a protocol name of Seiko Epson Corporation.

@@ -1,28 +1,33 @@
-# Third-Party Notices — EscPos.NET
+# Third-Party Notices — EscPos.NET 4.0.0
 
-This project would not be possible without the following third-party software.
-The list is updated as dependencies change (finalized in PR-5).
+EscPos.NET is distributed under the MIT License (see `LICENSE`). It depends on the following third-party packages.
 
-## Direct runtime dependencies
+## Runtime dependencies
 
 | Package | Used by | Licence | Notes |
 |---|---|---|---|
-| Microsoft.Extensions.Logging.Abstractions | EscPos.NET | MIT | Logging abstraction (`ILogger`). |
-| System.IO.Ports | EscPos.NET | MIT | Serial port / Bluetooth SPP transport. |
-| StbImageSharp | EscPos.NET | Unlicense OR MIT | Pure-managed image decoding (PNG, JPEG, BMP, GIF first frame, TGA, PSD, HDR, PNM). |
-| SkiaSharp (planned, `EscPos.NET.Imaging` package in PR-2) | EscPos.NET.Imaging | MIT (Skia: BSD-3-Clause) | Broad-format image decoding (WebP and others); native assets included per platform. |
-| SuperSimpleTcp | EscPos.NET (removed in PR-3) | MIT | Legacy network transport; to be replaced by BCL `TcpClient`. |
+| Microsoft.Extensions.Logging.Abstractions 10.0.16 | EscPos.NET | MIT | Logging abstraction (`ILogger`). |
+| System.IO.Ports 10.0.16 | EscPos.NET | MIT | Serial port / Bluetooth SPP transport. |
+| StbImageSharp 2.30.16 | EscPos.NET | Unlicense OR MIT | Pure-managed image decoding (PNG, JPEG, BMP, GIF first frame, TGA, PSD, HDR, PNM). |
+| SkiaSharp 4.159.0 | EscPos.NET.Imaging | MIT (Skia: BSD-3-Clause) | Broad-format image decoding, including WebP; platform-native Skia assets are supplied transitively per runtime identifier by SkiaSharp.NativeAssets.* packages. |
 
-## Build / test / sample-time dependencies
+## Sample / test-time dependencies (not shipped as library dependencies)
 
 | Package | Used by | Licence |
 |---|---|---|
-| Microsoft.Extensions.Logging.Console (upgraded in PR-3) | samples/EscPos.NET.ConsoleTest | MIT |
-| Newtonsoft.Json (removed in PR-3) | samples/EscPos.NET.ConsoleTest | MIT |
-| xunit / xunit.v3, xunit.runner.visualstudio, Microsoft.NET.Test.Sdk, coverlet.collector (upgraded/migrated in PR-3) | tests | Apache-2.0 / MIT |
+| Microsoft.Extensions.Logging.Console 10.0.16 | samples/EscPos.NET.ConsoleTest | MIT |
+| xunit.v3 4.0.4 | tests | Apache-2.0 |
+| Microsoft.Testing.Platform (transitive via xunit.v3) | tests | MIT |
 
 ## Removed dependencies
 
-- **SixLabors.ImageSharp 2.1.3** (Apache-2.0) and the `SixLabors.ImageSharp` extension class were removed in PR-1 because 2.x is unmaintained with unpatched advisories and 3.x/4.x use the Six Labors Split License.
+- **SixLabors.ImageSharp 2.1.3** (Apache-2.0) and the public `SixLabors.ImageSharp` extension class were removed in 4.0.0 because 2.x is unmaintained with unpatched advisories and 3.x/4.x use the Six Labors Split License (licence key required in 4.x).
+- **SuperSimpleTcp 2.4.0** (MIT) was removed in favour of the BCL `System.Net.Sockets.TcpClient`.
+- **Newtonsoft.Json 13.0.1** (MIT) was removed from ConsoleTest in favour of in-box `System.Text.Json`.
+- **System.Text.Json 6.0.4** package and the full `Microsoft.Extensions.Logging` package were removed from the library.
 
-Third-party licence texts are available at their respective package/project URLs; include package licence files in release distributions as required.
+## Attribution
+
+EscPos.NET is a community-maintained fork of ESC-POS.NET by Luke Paireepinart and contributors (https://github.com/lukevp/ESC-POS-.NET, MIT). ESC/POS is a protocol name of Seiko Epson Corporation; this project is not affiliated with or endorsed by Epson.
+
+Licence texts for the packages above are available in their NuGet packages and project repositories. Redistributors must retain the applicable notices.
