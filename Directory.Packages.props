@@ -1,0 +1,27 @@
+<Project>
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <!--
+    P0 baseline versions: intentionally unchanged from ESCPOS_NET 3.0.0 so the
+    golden image vectors capture current behaviour. PR-1 removes ImageSharp /
+    System.Text.Json / full Logging; PR-3 upgrades packages and test tooling.
+  -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="6.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="6.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="6.0.0" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.2.0" />
+    <PackageVersion Include="Newtonsoft.Json" Version="13.0.1" />
+    <PackageVersion Include="SixLabors.ImageSharp" Version="2.1.3" />
+    <PackageVersion Include="SuperSimpleTcp" Version="2.4.0" />
+    <PackageVersion Include="System.IO.Ports" Version="6.0.0" />
+    <PackageVersion Include="System.Text.Json" Version="6.0.4" />
+    <PackageVersion Include="xunit" Version="2.4.1" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.4.5" />
+    <PackageVersion Include="coverlet.collector" Version="3.1.2" />
+  </ItemGroup>
+
+</Project>

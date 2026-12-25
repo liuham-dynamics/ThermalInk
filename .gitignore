@@ -1,7 +1,11 @@
 .vs/
 .idea/
-**/obj/
 **/bin/
+**/obj/
+**/TestResults/
+**/*.csproj.user
+artifacts/
+*.nupkg
+*.snupkg
 push.ps1
 /push.txt
-/ESCPOS_NET/ESCPOS_NET.csproj.user
