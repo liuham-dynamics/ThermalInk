@@ -1,3 +1,7 @@
+# ESC/POS Command Reference (coverage notes)
+
+> This file is a reference list of ESC/POS protocol commands derived from upstream ESC-POS.NET's command_list.md. It is **not** an API or integration guide: see README.md for installation and usage, and ICommandEmitter / BaseCommandEmitter for the commands implemented by this library. Not every command listed here is implemented, and some printers do not support every command.
+
 ## Line Spacing Commands
 * ESC 2 Select default line spacing
 * ESC 3 Set line spacing

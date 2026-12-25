@@ -1,9 +1,11 @@
 # Golden image baseline
 
 `image-baseline.json` records the SHA-256 and emitted byte length for every
-image case produced by the ImageSharp 2.1.3 pipeline before the PR-1 replacement.
-It is the reference for comparing StbImageSharp (and the optional SkiaSharp
-adapter) output.
+image case produced by the current **StbImageSharp 2.30.16** pipeline (regenerated
+with `UPDATE_GOLDEN=1` on 2026-12-25 after owner approval of the PR-1 diff report).
+It was originally captured from ImageSharp 2.1.3 before the replacement; the old
+ImageSharp previews remain in `previews/baseline/`, and the StbImageSharp previews in
+`previews/new/` are the ones reviewed in `image-diff-report.md`.
 
 ## Captured cases
 
@@ -22,8 +24,8 @@ adapter) output.
 dotnet test tests/EscPos.NET.GoldenTests/EscPos.NET.GoldenTests.csproj -c Release
 ```
 
-Regenerate after an approved intentional change (normally only in PR-1 with
-review evidence):
+Regenerate after an approved intentional output change (for example a resizer or
+dither adjustment; include previews and a short approval note in the change/PR):
 
 ```powershell
 $env:UPDATE_GOLDEN = "1"
@@ -31,8 +33,8 @@ dotnet test tests/EscPos.NET.GoldenTests/EscPos.NET.GoldenTests.csproj -c Releas
 Remove-Item Env:UPDATE_GOLDEN
 ```
 
-PR-1 must attach a summary of every changed case and a human-approved reason
-(for example, resampler/dither differences) to `image-baseline.json`.
+For future changes, attach a summary of every changed case and a human-approved reason
+(for example, resampler/dither differences) to the updated `image-baseline.json`.
 
 - `previews/baseline/` — 1-bpp PBM previews of the unique `(image, maxWidth)` rasters
   produced by ImageSharp 2.1.3 before removal (25 files; captured 2026-12-25).
