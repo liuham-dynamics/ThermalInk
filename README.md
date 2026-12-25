@@ -1,4 +1,4 @@
-> **EscPos.NET fork note (P0, 2026-12-25):** This repository is being modernized and published as **`EscPos.NET`** (core package) with the optional **`EscPos.NET.Imaging.SkiaSharp`** package. Projects now live under `src/`, `samples/` and `tests/`; the solution is `EscPos.NET.sln`; C# namespaces are `EscPos.NET*`. The README below is the original upstream ESCPOS.NET documentation and will be rewritten in PR-5 (package references, transport/status behavior, image stack and migration notes).
+> **EscPos.NET fork note (P0, 2026-12-25):** This repository is being modernized and packaged locally as **`EscPos.NET`** (core package) with the optional **`EscPos.NET.Imaging`** package. Projects now live under `src/`, `samples/` and `tests/`; the solution is `EscPos.NET.sln`; C# namespaces are `EscPos.NET*`. The README below is the original upstream ESCPOS.NET documentation and will be rewritten in PR-5 (package references, transport/status behavior, image stack and migration notes).
 
 <img src="https://raw.githubusercontent.com/lukevp/ESC-POS-.NET/master/banner2.jpg" />
 <h1 align="center">ESCPOS.NET - Easy to use, Cross-Platform, Fast and Efficient.</h1>
