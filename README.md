@@ -20,7 +20,8 @@ Open source with NuGet: packages are built locally for manual publishing (`dotne
 
 ## Target frameworks
 
-- `EscPos.NET` and `EscPos.NET.Imaging`: **`net10.0`**, **`net11.0`**.
+- `EscPos.NET`: `net10.0`, `net11.0`, plus Windows-specific `net10.0-windows10.0.19041.0` / `net11.0-windows10.0.19041.0` assets for the built-in BLE GATT transport (WinRT).
+- `EscPos.NET.Imaging`: `net10.0`, `net11.0`.
 - Samples and tests: `net10.0`.
 - `netstandard2.0` is no longer targeted (breaking change from ESCPOS_NET 3.0.0).
 
@@ -145,7 +146,39 @@ There is no `StartMonitoring()` method. Do not gate printing on `StatusChanged`;
 
 - Classic Bluetooth SPP printers appear as a Windows COM port. Bluetooth COM ports are reassigned on pairing/re-pairing; the old sample's hard-coded `COM5` was wrong on the test machine (working `MTP-II_7B2F` was `COM7`).
 - `SerialPrinter` handles 1-byte real-time status (`0x16` = online) and 4-byte ASB blocks.
-- BLE GATT printers (for example dual-mode `MTP-II_0EFC` when only BLE is reachable) are **not supported** in 4.0.0; BLE GATT transport is deferred. Try classic SPP first when the unit is powered.
+- BLE GATT printers are supported on Windows (inside core `EscPos.NET`, preserving the two-package cap) — see below. Other platforms can implement `IBleGattTransport` and call `BlePrinter.ConnectAsync(options, transport)`.
+
+## Bluetooth Low Energy (BLE GATT) — Windows targets
+
+Add a Windows TFM to your application (`net10.0-windows10.0.19041.0` or `net11.0-windows10.0.19041.0`) so NuGet selects the core package's Windows asset with the WinRT BLE implementation.
+
+```csharp
+using EscPos.NET.BluetoothLE;
+using EscPos.NET.Emitters;
+
+// 1. Discover BLE devices; let the user pick one and persist its DeviceId
+IReadOnlyList<BleDeviceInfo> devices = await BluetoothLEPrinterDiscovery.FindDevicesAsync();
+BleDeviceInfo target = devices.First(d => d.Name == "MTP-II_0EFC");
+
+// 2. Connect (ConnectAsync auto-probes known printer GATT profiles)
+using BlePrinter printer = await BlePrinter.ConnectAsync(new BlePrinterOptions
+{
+    DeviceId = target.Id,          // persist this ID; preferred over name
+    DeviceName = target.Name,
+    // MaxWriteChunkSize = 20,     // BLE default ATT payload
+    // ConnectTimeoutMs = 15000, WriteTimeoutMs = 5000
+    // For an unknown device: AutoProbeServices = false + ServiceUuid / WriteCharacteristicUuid / NotifyCharacteristicUuid
+});
+
+var e = new EPSON();
+var status = await printer.RequestOnlineStatusAsync(e, timeoutMs: 3000);
+printer.Write(e.PrintLine("Hello over BLE"));
+```
+
+- Auto-probed profiles (in order): vendor `ff00` (write `ff02`, notify `ff01`), Microchip Transparent UART `49535343-fe7d-4ae5-8fa9-9fafd205e455` (write `49535343-8841-43f4-a8d4-ecbe34729bb3`, notify `49535343-1e4d-4bd9-ba61-23c647249616`), and `18f0` (write `2af1`, notify `2af0`). The cached GATT map of `MTP-II_0EFC` includes all three service families plus `fee7` and `e7810a71-…`; pass explicit UUIDs if a device needs a different pair.
+- BLE notices are fed into the same `BasePrinter` read buffer, so `RequestOnlineStatusAsync`, `StatusChanged`, `ErrorOccurred` and the standard emitters work unchanged.
+- `BlePrinter.ConnectAsync(new BlePrinterOptions { DeviceId = "..." }, customTransport)` accepts any `IBleGattTransport` implementation (Android, iOS, macOS, Linux/BlueZ, or tests). On non-Windows target frameworks the built-in transport and discovery throw `PlatformNotSupportedException` with guidance.
+- Hardware validation note: the Windows BLE code path compiles and its transport logic is covered with a fake `IBleGattTransport`; end-to-end BLE printing on `MTP-II_0EFC` still requires the unit powered and in range (it was unavailable during development). Classic SPP over COM remains the tested path for the attached MTP-II printers.
 
 ## Text encoding
 
@@ -160,6 +193,7 @@ When `e.Encoding` is `null`, `Print`/`PrintLine` keep the legacy behaviour of ma
 - `SerialPrinter` timeouts are finite by default (`ReadTimeoutMs=250`, `WriteTimeoutMs=3000`, `OpenTimeoutMs=15000`); use `SerialPrinterOptions` for DTR/RTS, handshake, reconnect, etc.
 - `VirtualPrinter` and unused `PrinterOptions` removed. `SambaPrinter` now actually writes its buffered job.
 - `BasePrinter` no longer starts loops in its constructor; `ErrorOccurred` added; `RequestOnlineStatusAsync` added; status parsing fixed for single-byte replies.
+- Windows-targeted BLE GATT transport added (`EscPos.NET.BluetoothLE`: `BlePrinter`, `BluetoothLEPrinterDiscovery`, `IBleGattTransport`); deferred from the initial 4.0.0 package notes and now included in the core package's Windows TFM.
 - `nuget.exe` removed from the repository.
 
 ## Build, test and pack

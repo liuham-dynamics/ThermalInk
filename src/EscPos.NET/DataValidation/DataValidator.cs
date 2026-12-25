@@ -61,27 +61,17 @@ namespace EscPos.NET.DataValidation
 
     public static class DataValidator
     {
-        private static BarcodeDataValidator singletonBarcode = null;
-        private static TwoDimensionCodeDataValidator singleton2DCode = null;
+        private static readonly Lazy<BarcodeDataValidator> SingletonBarcode = new Lazy<BarcodeDataValidator>(() => new BarcodeDataValidator());
+        private static readonly Lazy<TwoDimensionCodeDataValidator> Singleton2DCode = new Lazy<TwoDimensionCodeDataValidator>(() => new TwoDimensionCodeDataValidator());
 
         public static void ValidateBarcode(BarcodeType type, BarcodeCode code, string data)
         {
-            if (singletonBarcode is null)
-            {
-                singletonBarcode = new BarcodeDataValidator();
-            }
-
-            singletonBarcode.Validate(type, data, code);
+            SingletonBarcode.Value.Validate(type, data, code);
         }
 
         public static void Validate2DCode(TwoDimensionCodeType type, string data)
         {
-            if (singleton2DCode is null)
-            {
-                singleton2DCode = new TwoDimensionCodeDataValidator();
-            }
-
-            singleton2DCode.Validate(type, data);
+            Singleton2DCode.Value.Validate(type, data);
         }
 
         private class BarcodeDataValidator : BaseDataValidator<BarcodeType>

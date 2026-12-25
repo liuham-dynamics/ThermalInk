@@ -10,6 +10,7 @@ EscPos.NET is distributed under the MIT License (see `LICENSE`). It depends on t
 | System.IO.Ports 10.0.16 | EscPos.NET | MIT | Serial port / Bluetooth SPP transport. |
 | StbImageSharp 2.30.16 | EscPos.NET | Unlicense OR MIT | Pure-managed image decoding (PNG, JPEG, BMP, GIF first frame, TGA, PSD, HDR, PNM). |
 | SkiaSharp 4.159.0 | EscPos.NET.Imaging | MIT (Skia: BSD-3-Clause) | Broad-format image decoding, including WebP; platform-native Skia assets are supplied transitively per runtime identifier by SkiaSharp.NativeAssets.* packages. |
+| Windows SDK projections (WinRT, via `net10.0-windows10.0.19041.0` / `net11.0-windows10.0.19041.0` TFM) | EscPos.NET Windows asset | Microsoft Windows SDK terms | Used only for the BLE GATT transport (`Windows.Devices.Bluetooth`, `Windows.Storage.Streams`); not bundled into the package. |
 
 ## Sample / test-time dependencies (not shipped as library dependencies)
 

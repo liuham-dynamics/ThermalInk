@@ -4,6 +4,6 @@ namespace EscPos.NET
 {
     public class ConnectionEventArgs : EventArgs
     {
-        public bool IsConnected;
+        public bool IsConnected { get; set; }
     }
 }

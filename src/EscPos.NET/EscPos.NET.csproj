@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+		<TargetFrameworks>net10.0;net10.0-windows10.0.19041.0;net11.0;net11.0-windows10.0.19041.0</TargetFrameworks>
 		<PackageId>EscPos.NET</PackageId>
 		<AssemblyName>EscPos.NET</AssemblyName>
 		<RootNamespace>EscPos.NET</RootNamespace>
@@ -30,6 +30,10 @@
 			- SambaPrinter fixed and tested; VirtualPrinter/PrinterOptions removed; nuget.exe removed.
 			- Tests migrated to xUnit v3 + Microsoft Testing Platform.
 		</PackageReleaseNotes>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
+		<DefineConstants>$(DefineConstants);WINDOWS</DefineConstants>
 	</PropertyGroup>
 
 	<ItemGroup>
