@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
+using System.IO.Ports;
 using System.Threading;
 
 namespace EscPos.NET.ConsoleTest
@@ -48,23 +49,25 @@ namespace EscPos.NET.ConsoleTest
 
             if (choice == 1)
             {
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
-                    while (!comPort.StartsWith("COM"))
+                    Console.WriteLine("Available COM ports: " + string.Join(", ", SerialPort.GetPortNames()));
+                    Console.WriteLine("(Bluetooth COM ports are reassigned when a printer is paired/re-paired; check Windows Settings > Bluetooth & devices > Devices > More Bluetooth settings > COM Ports.)");
+                    while (!comPort.StartsWith("COM", StringComparison.OrdinalIgnoreCase))
                     {
-                        Console.Write("COM Port (enter for default COM5): ");
-                        comPort = Console.ReadLine();
-                        if (string.IsNullOrWhiteSpace(comPort))
+                        Console.Write("COM Port (for example COM7; no default): ");
+                        comPort = (Console.ReadLine() ?? "").Trim();
+                        if (!comPort.StartsWith("COM", StringComparison.OrdinalIgnoreCase))
                         {
-                            comPort = "COM5";
+                            Console.WriteLine("Enter a COM port name (e.g. COM7). Available: " + string.Join(", ", SerialPort.GetPortNames()));
                         }
-                    }                    
-                    Console.Write("Baud Rate (enter for default 115200): ");                    
+                    }
+                    Console.Write("Baud Rate (enter for default 115200): ");
                     if (!int.TryParse(Console.ReadLine(), out var baudRate))
                     {
                         baudRate = 115200;
                     }
-                    printer = new SerialPrinter(portName: comPort, baudRate: baudRate);
+                    printer = new SerialPrinter(new SerialPrinterOptions { PortName = comPort, BaudRate = baudRate });
                 }
                 else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
                 {

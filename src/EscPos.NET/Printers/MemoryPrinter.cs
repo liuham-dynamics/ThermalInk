@@ -12,6 +12,7 @@ namespace EscPos.NET
         {
             _ms = new MemoryStream();
             Writer = new BinaryWriter(_ms);
+            StartBackgroundLoops();
         }
 
         ~MemoryPrinter()

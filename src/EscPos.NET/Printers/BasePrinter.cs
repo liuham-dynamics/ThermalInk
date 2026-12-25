@@ -1,9 +1,9 @@
+using EscPos.NET.Emitters;
 using EscPos.NET.Utilities;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Concurrent;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,12 +14,14 @@ namespace EscPos.NET
     public abstract partial class BasePrinter : IPrinter, IDisposable
     {
         private bool disposed = false;
+        private readonly object _loopLock = new object();
+        private readonly PrinterStatusParser _statusParser = new PrinterStatusParser();
 
-        //private volatile bool _isMonitoring;
+        private readonly CancellationTokenSource _readCancellationTokenSource = new CancellationTokenSource();
+        private readonly CancellationTokenSource _writeCancellationTokenSource = new CancellationTokenSource();
 
-        private CancellationTokenSource _readCancellationTokenSource;
-        private CancellationTokenSource _writeCancellationTokenSource;
-
+        private Task _readLoopTask;
+        private Task _writeLoopTask;
         private readonly int _maxBytesPerWrite = 15000; // max byte chunks to write at once.
 
         public PrinterStatusEventArgs Status { get; private set; } = new PrinterStatusEventArgs();
@@ -27,6 +29,7 @@ namespace EscPos.NET
         public event EventHandler StatusChanged;
         public event EventHandler Disconnected;
         public event EventHandler Connected;
+        public event EventHandler<PrinterErrorEventArgs> ErrorOccurred;
 
         protected BinaryWriter Writer { get; set; }
 
@@ -45,8 +48,8 @@ namespace EscPos.NET
         protected BasePrinter()
         {
             PrinterName = Guid.NewGuid().ToString();
-            Init();
         }
+
         protected BasePrinter(string printerName)
         {
             if (string.IsNullOrEmpty(printerName))
@@ -54,45 +57,77 @@ namespace EscPos.NET
                 printerName = Guid.NewGuid().ToString();
             }
             PrinterName = printerName;
-            Init();
-        }
-        private void Init()
-        {
-            _readCancellationTokenSource = new CancellationTokenSource();
-            _writeCancellationTokenSource = new CancellationTokenSource();
-            Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Initializing Task Threads...", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-            //Task.Factory.StartNew(MonitorPrinterStatusLongRunningTask, _connectivityCancellationTokenSource.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
-            Task.Factory.StartNew(WriteLongRunningTask, _writeCancellationTokenSource.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
-            Task.Factory.StartNew(ReadLongRunningTask, _readCancellationTokenSource.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default).ConfigureAwait(false);
-            // TODO: read and status monitoring probably won't work for fileprinter, should let printer types disable this feature.
-            Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Task Threads started", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
         }
 
+        /// <summary>
+        /// Starts the background read/write loops. Subclasses MUST call this only after
+        /// their streams are open and assigned (never from the base constructor), so a failed
+        /// constructor cannot leak running tasks.
+        /// </summary>
+        protected void StartBackgroundLoops()
+        {
+            if (disposed)
+            {
+                throw new ObjectDisposedException(GetType().Name);
+            }
+
+            lock (_loopLock)
+            {
+                if (_writeLoopTask == null)
+                {
+                    _writeLoopTask = Task.Factory.StartNew(
+                        () => WriteLongRunningTaskAsync(_writeCancellationTokenSource.Token),
+                        _writeCancellationTokenSource.Token,
+                        TaskCreationOptions.LongRunning,
+                        TaskScheduler.Default).Unwrap();
+                }
+
+                if (_readLoopTask == null)
+                {
+                    _readLoopTask = Task.Factory.StartNew(
+                        () => ReadLongRunningTaskAsync(_readCancellationTokenSource.Token),
+                        _readCancellationTokenSource.Token,
+                        TaskCreationOptions.LongRunning,
+                        TaskScheduler.Default).Unwrap();
+                }
+            }
+
+            Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Background loops started", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
+        }
 
         protected void InvokeConnect()
         {
             Task.Run(() => Connected?.Invoke(this, new ConnectionEventArgs() { IsConnected = true }));
         }
+
         protected void InvokeDisconnect()
         {
             Task.Run(() => Disconnected?.Invoke(this, new ConnectionEventArgs() { IsConnected = false }));
         }
 
+        protected void RaiseError(string operation, Exception exception)
+        {
+            ErrorOccurred?.Invoke(this, new PrinterErrorEventArgs(operation, exception));
+        }
+
         protected virtual void Reconnect()
         {
-            // Implemented in the network printer
+            // Implemented in NetworkPrinter (and opt-in SerialPrinter).
         }
-        protected virtual async void WriteLongRunningTask()
+
+        protected virtual async Task WriteLongRunningTaskAsync(CancellationToken cancellationToken)
         {
-            while (true)
+            while (!cancellationToken.IsCancellationRequested)
             {
-                if (_writeCancellationTokenSource != null && _writeCancellationTokenSource.IsCancellationRequested)
+                try
                 {
-                    Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Write Long-Running Task Cancellation was requested.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
+                    await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
                     break;
                 }
 
-                await Task.Delay(100);
                 if (!IsConnected)
                 {
                     continue;
@@ -100,58 +135,92 @@ namespace EscPos.NET
 
                 try
                 {
-                    var didDequeue = WriteBuffer.TryDequeue(out var nextBytes);
-                    if (didDequeue && nextBytes?.Length > 0)
+                    if (WriteBuffer.TryDequeue(out var nextBytes) && nextBytes?.Length > 0)
                     {
                         WriteToBinaryWriter(nextBytes);
                     }
                 }
-                catch (IOException)
+                catch (OperationCanceledException)
                 {
-                    // Thrown if the printer times out the socket connection
-                    // default is 90 seconds
-                    //Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Swallowing IOException... sometimes happens with network printers. Should get reconnected automatically.");
+                    break;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Swallow the exception
-                    //Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Swallowing generic read exception... sometimes happens with serial port printers.");
+                    Logging.Logger?.LogError(ex, "[{Function}]:[{PrinterName}] Write loop error.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
+                    RaiseError("Write", ex);
                 }
             }
         }
 
-        protected virtual async void ReadLongRunningTask()
+        protected virtual async Task ReadLongRunningTaskAsync(CancellationToken cancellationToken)
         {
-            while (true)
+            while (!cancellationToken.IsCancellationRequested)
             {
-                if (_readCancellationTokenSource != null && _readCancellationTokenSource.IsCancellationRequested)
+                var reader = Reader;
+                if (reader == null || !IsConnected)
                 {
-                    Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Read Long-Running Task Cancellation was requested.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                    break;
+                    try
+                    {
+                        await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+
+                    continue;
                 }
-
-                await Task.Delay(100);
-
-                if (Reader == null) continue;
-                if (!IsConnected) continue;
 
                 try
                 {
-                    // Sometimes the serial port lib will throw an exception and read past the end of the queue if a
-                    // status changes while data is being written.  We just ignore these bytes.
-                    var b = Reader.BaseStream.ReadByte();
+                    // SerialPort throws TimeoutException when ReadTimeout expires without data.
+                    // Other streams (EchoStream, NetworkStream) block until data or close.
+                    var b = reader.BaseStream.ReadByte();
                     if (b >= 0 && b <= 255)
                     {
                         ReadBuffer.Enqueue((byte)b);
                         DataAvailable();
                     }
                 }
-
-                catch
+                catch (TimeoutException)
                 {
-                    // Swallow the exception
-                    //Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Swallowing generic read exception... sometimes happens with serial port printers.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
+                    // Normal poll timeout for serial/Bluetooth SPP ports.
                 }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
+                    await DelayQuietlyAsync(50, cancellationToken).ConfigureAwait(false);
+                }
+                catch (IOException ex)
+                {
+                    Logging.Logger?.LogDebug(ex, "[{Function}]:[{PrinterName}] Read loop I/O exception.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
+                    await DelayQuietlyAsync(50, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Logging.Logger?.LogError(ex, "[{Function}]:[{PrinterName}] Read loop error.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
+                    RaiseError("Read", ex);
+                    await DelayQuietlyAsync(100, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+
+        private static async Task DelayQuietlyAsync(int milliseconds, CancellationToken cancellationToken)
+        {
+            try
+            {
+                await Task.Delay(milliseconds, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
             }
         }
 
@@ -167,7 +236,6 @@ namespace EscPos.NET
 
         protected virtual void WriteToBinaryWriter(byte[] bytes)
         {
-
             if (!IsConnected)
             {
                 Logging.Logger?.LogInformation("[{Function}]:[{PrinterName}] Attempted to write but printer isn't connected. Attempting to reconnect...", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
@@ -180,16 +248,21 @@ namespace EscPos.NET
                 throw new IOException("Unrecoverable connectivity error writing to printer.");
             }
 
+            var writer = Writer;
+            if (writer == null)
+            {
+                throw new IOException("Printer writer is not initialized.");
+            }
+
             int bytePointer = 0;
             int bytesLeft = bytes.Length;
             bool hasFlushed = false;
             while (bytesLeft > 0)
             {
-
                 int count = Math.Min(_maxBytesPerWrite, bytesLeft);
                 try
                 {
-                    Writer.Write(bytes, bytePointer, count);
+                    writer.Write(bytes, bytePointer, count);
                 }
                 catch (IOException e)
                 {
@@ -198,8 +271,11 @@ namespace EscPos.NET
                     {
                         Logging.Logger?.LogError(e, "[{Function}]:[{PrinterName}] Unrecoverable connectivity error writing to printer.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
                     }
-                    Writer.Write(bytes, bytePointer, count);
+
+                    writer = Writer ?? throw new IOException("Printer writer is not available after reconnect attempt.", e);
+                    writer.Write(bytes, bytePointer, count);
                 }
+
                 BytesWrittenSinceLastFlush += count;
                 if (BytesWrittenSinceLastFlush >= 200)
                 {
@@ -222,9 +298,8 @@ namespace EscPos.NET
         {
             try
             {
-
                 BytesWrittenSinceLastFlush = 0;
-                Writer.Flush();
+                Writer?.Flush();
             }
             catch (Exception ex)
             {
@@ -232,59 +307,67 @@ namespace EscPos.NET
             }
         }
 
+        /// <summary>
+        /// Parses bytes from <see cref="ReadBuffer"/> and raises <see cref="StatusChanged"/> only
+        /// for valid status frames (1-byte real-time DLE EOT responses or 4-byte ASB blocks).
+        /// </summary>
         public virtual void DataAvailable()
         {
-            if (ReadBuffer.Count() % 4 == 0)
+            while (ReadBuffer.TryDequeue(out var value))
             {
-                var bytes = new byte[4];
-                for (int i = 0; i < 4; i++)
+                foreach (var status in _statusParser.Append(value))
                 {
-                    if (!ReadBuffer.TryDequeue(out bytes[i]))
-                    {
-                        // Ran out of bytes unexpectedly.
-                        return;
-                    }
+                    Status = status;
+                    Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Valid printer status received.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
+                    StatusChanged?.Invoke(this, status);
                 }
-
-                TryUpdatePrinterStatus(bytes);
-
-                // TODO: call other update handlers.
             }
         }
 
-        private void TryUpdatePrinterStatus(byte[] bytes)
+        /// <summary>
+        /// Sends a real-time online status request and waits for the next valid status frame.
+        /// Works with both 1-byte DLE EOT replies (e.g. MTP-II 0x16) and 4-byte ASB replies.
+        /// </summary>
+        public async Task<PrinterStatusEventArgs> RequestOnlineStatusAsync(
+            ICommandEmitter emitter,
+            int timeoutMs = 2000,
+            CancellationToken cancellationToken = default)
         {
-            var bytesToString = BitConverter.ToString(bytes);
-
-            Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] TryUpdatePrinterStatus: Received flag values {bytesToString}", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName, bytesToString);
-
-            // Check header bits 0, 1 and 7 are 0, and 4 is 1
-            if (bytes[0].IsBitNotSet(0) && bytes[0].IsBitNotSet(1) && bytes[0].IsBitSet(4) && bytes[0].IsBitNotSet(7))
+            if (emitter == null)
             {
-                Status = new PrinterStatusEventArgs()
-                {
-                    // byte[0] == 20 cash drawer closed
-                    // byte[0] == 16 cash drawer open
-                    // Note some cash drawers do not close properly.
-                    IsCashDrawerOpen = bytes[0].IsBitNotSet(2),
-                    IsPrinterOnline = bytes[0].IsBitNotSet(3),
-                    IsCoverOpen = bytes[0].IsBitSet(5),
-                    IsPaperCurrentlyFeeding = bytes[0].IsBitSet(6),
-                    IsWaitingForOnlineRecovery = bytes[1].IsBitSet(0),
-                    IsPaperFeedButtonPushed = bytes[1].IsBitSet(1),
-                    DidRecoverableNonAutocutterErrorOccur = bytes[1].IsBitSet(2),
-                    DidAutocutterErrorOccur = bytes[1].IsBitSet(3),
-                    DidUnrecoverableErrorOccur = bytes[1].IsBitSet(5),
-                    DidRecoverableErrorOccur = bytes[1].IsBitSet(6),
-                    IsPaperLow = bytes[2].IsBitSet(0) && bytes[2].IsBitSet(1),
-                    IsPaperOut = bytes[2].IsBitSet(2) && bytes[2].IsBitSet(3),
-                };
+                throw new ArgumentNullException(nameof(emitter));
             }
 
-            if (StatusChanged != null)
+            if (timeoutMs <= 0)
             {
-                Logging.Logger?.LogDebug("[{Function}]:[{PrinterName}] Invoking Status Changed Event Handler...", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                StatusChanged?.Invoke(this, Status);
+                throw new ArgumentOutOfRangeException(nameof(timeoutMs), "Timeout must be positive.");
+            }
+
+            var tcs = new TaskCompletionSource<PrinterStatusEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+            EventHandler handler = (_, e) => tcs.TrySetResult((PrinterStatusEventArgs)e);
+
+            StatusChanged += handler;
+            try
+            {
+                Write(emitter.RequestOnlineStatus());
+
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(timeoutMs);
+                using (timeoutCts.Token.Register(() => tcs.TrySetCanceled(timeoutCts.Token)))
+                {
+                    try
+                    {
+                        return await tcs.Task.ConfigureAwait(false);
+                    }
+                    catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        throw new TimeoutException($"No valid printer status was received within {timeoutMs} ms.");
+                    }
+                }
+            }
+            finally
+            {
+                StatusChanged -= handler;
             }
         }
 
@@ -299,7 +382,7 @@ namespace EscPos.NET
             GC.SuppressFinalize(this);
         }
 
-        protected virtual void OverridableDispose() // This method should only be called by the Dispose method.  // It allows synchronous disposing of derived class dependencies with base class disposes.
+        protected virtual void OverridableDispose() // Called only from Dispose(true). Dispose synchronous subclass resources here.
         {
         }
 
@@ -310,59 +393,81 @@ namespace EscPos.NET
                 return;
             }
 
-            if (disposing)
+            disposed = true;
+
+            if (!disposing)
             {
-                try
-                {
-                    _readCancellationTokenSource?.Cancel();
-                }
-                catch (Exception e)
-                {
-                    Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose Issue during cancellation token cancellation call.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                }
-                try
-                {
-                    Reader?.Close();
-                }
-                catch (Exception e)
-                {
-                    Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose Issue closing reader.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                }
-                try
-                {
-                    Reader?.Dispose();
-                }
-                catch (Exception e)
-                {
-                    Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose Issue disposing reader.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                }
-                try
-                {
-                    Writer?.Close();
-                }
-                catch (Exception e)
-                {
-                    Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose Issue closing writer.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                }
-                try
-                {
-                    Writer?.Dispose();
-                }
-                catch (Exception e)
-                {
-                    Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose Issue disposing writer.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                }
-                try
-                {
-                    OverridableDispose();
-                }
-                catch (Exception e)
-                {
-                    Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose Issue during overridable dispose.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName);
-                }
+                return;
             }
 
-            disposed = true;
+            CancelQuietly(_readCancellationTokenSource, "read");
+            CancelQuietly(_writeCancellationTokenSource, "write");
+
+            try { Reader?.Close(); } catch (Exception e) { LogDispose("closing reader", e); }
+            try { Reader?.Dispose(); } catch (Exception e) { LogDispose("disposing reader", e); }
+            try { Writer?.Close(); } catch (Exception e) { LogDispose("closing writer", e); }
+            try { Writer?.Dispose(); } catch (Exception e) { LogDispose("disposing writer", e); }
+            try { OverridableDispose(); } catch (Exception e) { LogDispose("overridable dispose", e); }
+
+            Task writeTask;
+            Task readTask;
+            lock (_loopLock)
+            {
+                writeTask = _writeLoopTask;
+                readTask = _readLoopTask;
+                _writeLoopTask = null;
+                _readLoopTask = null;
+            }
+
+            WaitForLoop(writeTask, "write");
+            WaitForLoop(readTask, "read");
+
+            _readCancellationTokenSource.Dispose();
+            _writeCancellationTokenSource.Dispose();
+        }
+
+        private void CancelQuietly(CancellationTokenSource cts, string operation)
+        {
+            try
+            {
+                cts?.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            catch (Exception e)
+            {
+                Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose issue cancelling {Operation} loop.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName, operation);
+            }
+        }
+
+        private void WaitForLoop(Task task, string operation)
+        {
+            if (task == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!task.Wait(2000))
+                {
+                    Logging.Logger?.LogWarning("[{Function}]:[{PrinterName}] {Operation} loop did not stop within 2 seconds of disposal.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName, operation);
+                }
+            }
+            catch (AggregateException e)
+            {
+                Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] {Operation} loop ended with exception during disposal.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName, operation);
+            }
+            catch (Exception e)
+            {
+                Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose issue waiting for {Operation} loop.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName, operation);
+            }
+        }
+
+        private void LogDispose(string step, Exception e)
+        {
+            Logging.Logger?.LogDebug(e, "[{Function}]:[{PrinterName}] Dispose issue {Step}.", $"{this}.{MethodBase.GetCurrentMethod().Name}", PrinterName, step);
         }
 
         public PrinterStatusEventArgs GetStatus()

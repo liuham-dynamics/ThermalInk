@@ -39,8 +39,10 @@ var hostnameOrIp = "192.168.1.50";
 var port = 9100;
 var printer = new ImmediateNetworkPrinter(new ImmediateNetworkPrinterSettings() { ConnectionString = $"{hostnameOrIp}:{port}", PrinterName = "TestPrinter" });
 
-// USB, Bluetooth, or Serial
-var printer = new SerialPrinter(portName: "COM5", baudRate: 115200);
+// USB, Bluetooth SPP, or Serial - choose the COM port assigned to your printer.
+// Windows reassigns Bluetooth COM ports when a printer is paired/re-paired; enumerate them
+// (SerialPort.GetPortNames(), or `Get-PnpDevice -Class Ports`) instead of hard-coding COM5.
+var printer = new SerialPrinter(new SerialPrinterOptions { PortName = "COM7", BaudRate = 115200 });
 
 // Linux output to USB / Serial file
 var printer = new FilePrinter(filePath: "/dev/usb/lp0");
@@ -66,8 +68,8 @@ static void StatusChanged(object sender, EventArgs ps)
 // In your program, register event handler to call the method when printer status changes:
 printer.StatusChanged += StatusChanged;
 
-// and start monitoring for changes.
-printer.StartMonitoring();
+// and status events are raised automatically for valid status frames; there is no
+// StartMonitoring() method - the read loop starts after the serial port opens.
 
 ```
 

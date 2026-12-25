@@ -20,6 +20,7 @@ namespace EscPos.NET
             }
             Writer = new BinaryWriter(_file);
             Reader = new BinaryReader(_file);
+            StartBackgroundLoops();
         }
 
         ~FilePrinter()

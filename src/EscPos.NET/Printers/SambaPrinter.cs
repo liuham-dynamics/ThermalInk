@@ -21,6 +21,7 @@ namespace EscPos.NET
             _stream = new MemoryStream();
             Writer = new BinaryWriter(new MemoryStream());
             _filePath = filePath;
+            StartBackgroundLoops();
         }
 
         public override void Flush(object sender, ElapsedEventArgs e)

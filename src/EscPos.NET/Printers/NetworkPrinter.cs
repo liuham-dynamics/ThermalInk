@@ -61,6 +61,7 @@ namespace EscPos.NET
 
             IsConnected = false;
             Reader = new BinaryReader(_readStream);
+            StartBackgroundLoops();
             _connectionTask = Task.Run(() => ConnectionLoopAsync(_connectionCts.Token));
         }
 
