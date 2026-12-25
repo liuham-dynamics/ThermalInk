@@ -37,5 +37,5 @@ PR-1 must attach a summary of every changed case and a human-approved reason
 - `previews/baseline/` — 1-bpp PBM previews of the unique `(image, maxWidth)` rasters
   produced by ImageSharp 2.1.3 before removal (25 files; captured 2026-12-25).
 - `previews/new/` — the same previews produced by the StbImageSharp rasterizer in PR-1.
-- `image-diff-report.md` — old-vs-new pixel comparison; owner approval is required
-  (P0-7 = A, DG-2 = A) before `image-baseline.json` is regenerated with `UPDATE_GOLDEN=1`.
+- `image-diff-report.md` — old-vs-new pixel comparison; approved by owner
+  on 2026-12-25 (DG-2 = A, P0-7 = A) and `image-baseline.json` regenerated with `UPDATE_GOLDEN=1`.

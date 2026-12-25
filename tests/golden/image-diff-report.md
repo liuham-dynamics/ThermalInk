@@ -53,5 +53,5 @@ Generated 2026-12-25 on branch `feat/p1-imaging-stbimagesharp` before updating t
 
 ## Owner approval
 
-- [ ] Approved (owner) — date/initials: ________________
-- Notes: ________________________________________________________________
+- [x] Approved (owner) — 2026-12-25 (owner replied "continue" to the PR-1 diff report request)
+- Notes: Baseline regenerated with `UPDATE_GOLDEN=1` after approval; golden hashes now reflect the StbImageSharp 2.30.16 pipeline. Photo-class differences (24.56–30.81% of pixels, dither distribution) and logo/line-art minor differences (max 3.66% of pixels) accepted under DG-2 = A visual parity.
